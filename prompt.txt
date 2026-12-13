@@ -1,0 +1,5 @@
+Make the best fishing game: a complete, original, playable browser fishing game —
+water, a line, a fish on the end of it, a catch that is counted, and a log or shop
+that shows what the day was worth. Spots and times that matter, gear that changes
+the cast, a catch that needs reading rather than mashing, tension you can feel,
+and water and sky that carry the mood.

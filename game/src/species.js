@@ -1,0 +1,65 @@
+// Tideledger data: spots, times, weather, species, lures, gear and quests.
+// Every name here is invented for Glasswater Bay; no real-world fishery is copied.
+
+export const SPOTS = [
+  { id: "dock", name: "Lantern Dock", depth: [0.15, 0.55], blurb: "Shallows under the boards. Small, eager, honest fish.", hue: 0 },
+  { id: "reeds", name: "Reed Maze", depth: [0.35, 0.8], blurb: "Mid-water lanes where ambush fish wait in the green.", hue: 1 },
+  { id: "channel", name: "The Deep Channel", depth: [0.6, 1], blurb: "Cold dark water. Slow bites, heavy shoulders.", hue: 2 },
+];
+
+export const TIMES = [
+  { id: "dawn", name: "Dawn", sky: ["#2b3a67", "#e8907c", "#ffd9a0"], sun: 0.16, light: 0.75 },
+  { id: "morning", name: "Morning", sky: ["#7ec8e3", "#bfe8f2", "#fff3d6"], sun: 0.38, light: 1 },
+  { id: "noon", name: "Noon", sky: ["#4aa3df", "#a8dcf0", "#ffffff"], sun: 0.52, light: 1.05 },
+  { id: "dusk", name: "Dusk", sky: ["#3a2b5c", "#c65d7b", "#ffb37c"], sun: 0.86, light: 0.8 },
+  { id: "night", name: "Lantern Night", sky: ["#0b1026", "#1d2b52", "#35507a"], sun: 0.95, light: 0.55 },
+];
+
+export const WEATHERS = [
+  { id: "calm", name: "Glass calm", bite: 1, note: "Surface like a mirror; fish see everything." },
+  { id: "breeze", name: "Soft breeze", bite: 1.15, note: "A ripple hides your line. Bites come easier." },
+  { id: "rain", name: "Warm rain", bite: 1.3, note: "Rain rings everywhere; bold fish rise." },
+  { id: "mist", name: "Bay mist", bite: 0.9, note: "Quiet and strange. Rare things move in mist." },
+];
+
+// depth: preferred lure depth 0..1. spots/times: where and when it feeds.
+// strength: how hard it pulls. stamina: how long the fight lasts. value: coins per kg.
+export const SPECIES = [
+  { id: "sprat", name: "Copper Sprat", rarity: "Common", depth: 0.25, spots: ["dock"], times: ["dawn", "morning", "noon"], kg: [0.2, 0.8], strength: 0.25, stamina: 22, value: 9, body: "#e08a4c", belly: "#ffe3c2", fin: "#b85c2e", pattern: "bands" },
+  { id: "minnow", name: "Moon Minnow", rarity: "Common", depth: 0.35, spots: ["dock", "reeds"], times: ["dusk", "night", "dawn"], kg: [0.1, 0.5], strength: 0.2, stamina: 18, value: 12, body: "#cfd8e6", belly: "#ffffff", fin: "#8fa3bd", pattern: "shine" },
+  { id: "perch", name: "Bramble Perch", rarity: "Common", depth: 0.5, spots: ["reeds", "dock"], times: ["morning", "noon", "dusk"], kg: [0.6, 2.2], strength: 0.45, stamina: 38, value: 14, body: "#7fae56", belly: "#eef3c8", fin: "#4c7038", pattern: "stripes" },
+  { id: "goby", name: "Lantern Goby", rarity: "Uncommon", depth: 0.7, spots: ["dock", "channel"], times: ["night", "dusk"], kg: [0.4, 1.4], strength: 0.4, stamina: 34, value: 26, body: "#5b6fb8", belly: "#cdd8ff", fin: "#ffd166", pattern: "dots" },
+  { id: "trout", name: "Glasswater Trout", rarity: "Uncommon", depth: 0.45, spots: ["reeds"], times: ["dawn", "morning"], kg: [0.8, 3.4], strength: 0.6, stamina: 52, value: 24, body: "#6fb7a5", belly: "#f4e8c8", fin: "#d97b6c", pattern: "speckle" },
+  { id: "pike", name: "Reed Pike", rarity: "Rare", depth: 0.55, spots: ["reeds"], times: ["dusk", "noon"], kg: [2, 7], strength: 0.85, stamina: 70, value: 30, body: "#4e7a4a", belly: "#dfe8b8", fin: "#33502f", pattern: "long" },
+  { id: "catfish", name: "Mudbell Catfish", rarity: "Rare", depth: 0.9, spots: ["channel", "reeds"], times: ["night", "dusk"], kg: [3, 11], strength: 0.95, stamina: 88, value: 28, body: "#5d5470", belly: "#b8aec4", fin: "#3d3650", pattern: "whiskers" },
+  { id: "koi", name: "Ember Koi", rarity: "Rare", depth: 0.4, spots: ["dock"], times: ["dawn", "dusk"], kg: [1.5, 5], strength: 0.65, stamina: 64, value: 55, body: "#f2f0e6", belly: "#ffffff", fin: "#e4572e", pattern: "patches" },
+  { id: "sturgeon", name: "Old Channel Sturgeon", rarity: "Epic", depth: 0.95, spots: ["channel"], times: ["morning", "noon", "night"], kg: [8, 26], strength: 1.25, stamina: 120, value: 42, valueNote: "heavy", body: "#93a9ba", belly: "#e6edf2", fin: "#5d7284", pattern: "plates" },
+  { id: "eel", name: "Silver Ribbon Eel", rarity: "Epic", depth: 0.8, spots: ["channel", "reeds"], times: ["night"], kg: [1, 4.5], strength: 1.05, stamina: 96, value: 70, body: "#c9d4dc", belly: "#ffffff", fin: "#7e93a3", pattern: "ribbon" },
+  { id: "sunfish", name: "Dawn Sunfish", rarity: "Epic", depth: 0.3, spots: ["dock", "reeds"], times: ["dawn"], kg: [2, 6], strength: 0.9, stamina: 84, value: 64, body: "#f0a832", belly: "#ffe9b0", fin: "#c65d21", pattern: "disc" },
+  { id: "levi", name: "The Pale Leviathan", rarity: "Legendary", depth: 1, spots: ["channel"], times: ["night", "mist"], kg: [18, 40], strength: 1.6, stamina: 170, value: 110, body: "#e8e4da", belly: "#ffffff", fin: "#9fb4c0", pattern: "crown" },
+];
+
+export const LURES = [
+  { id: "crumb", name: "Crumb & Cork", cost: 0, depthBias: -0.15, attract: 1, note: "Floats high. Dock fish love it." },
+  { id: "spoon", name: "Brass Spoon", cost: 60, depthBias: 0.05, attract: 1.2, note: "Flashes mid-water on the sink." },
+  { id: "moth", name: "Dusk Moth", cost: 140, depthBias: -0.05, attract: 1.35, note: "Skims the film at dawn and dusk." },
+  { id: "sinker", name: "Deep Bell Sinker", cost: 260, depthBias: 0.3, attract: 1.25, note: "Rings softly on the channel floor." },
+];
+
+export const UPGRADES = [
+  { id: "rod", name: "Rod", tiers: ["Bamboo switch", "Split-cane rod", "Glasswater carbon", "Lantern-master rod"], costs: [0, 90, 240, 520], note: "Longer casts, gentler tension spikes." },
+  { id: "reel", name: "Reel", tiers: ["Hand spool", "Brass reel", "Smooth-drag reel", "Tide-winch"], costs: [0, 80, 220, 480], note: "Reel in faster while tension is safe." },
+  { id: "line", name: "Line", tiers: ["Twine", "Braided silk", "Ghost filament", "Leviathan braid"], costs: [0, 70, 200, 460], note: "A wider safe-tension zone before it snaps." },
+];
+
+export const QUESTS = [
+  { id: "first", text: "Land your first fish", target: 1, kind: "catches", reward: 25 },
+  { id: "five", text: "Land 5 fish in the day", target: 5, kind: "catches", reward: 60 },
+  { id: "heavy", text: "Land a fish over 4 kg", target: 4, kind: "heaviest", reward: 90 },
+  { id: "rare", text: "Land a Rare or better fish", target: 1, kind: "rare", reward: 120 },
+  { id: "spots", text: "Catch fish at all 3 spots", target: 3, kind: "spots", reward: 100 },
+  { id: "rich", text: "Earn 400 coins from catches", target: 400, kind: "earned", reward: 150 },
+];
+
+export const RARITY_ORDER = { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4 };
+export const RARITY_COLOR = { Common: "#b8c4ce", Uncommon: "#7fd08a", Rare: "#6db3f2", Epic: "#c792ea", Legendary: "#ffd166" };
