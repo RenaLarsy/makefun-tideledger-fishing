@@ -24,19 +24,21 @@ export const WEATHERS = [
 
 // depth: preferred lure depth 0..1. spots/times: where and when it feeds.
 // strength: how hard it pulls. stamina: how long the fight lasts. value: coins per kg.
+// style: how it fights once hooked — see FIGHT_STYLES below. Each style surges
+// differently, so the right answer to a surge depends on who is on the line.
 export const SPECIES = [
-  { id: "sprat", name: "Copper Sprat", rarity: "Common", depth: 0.25, spots: ["dock"], times: ["dawn", "morning", "noon"], kg: [0.2, 0.8], strength: 0.25, stamina: 22, value: 9, body: "#e08a4c", belly: "#ffe3c2", fin: "#b85c2e", pattern: "bands" },
-  { id: "minnow", name: "Moon Minnow", rarity: "Common", depth: 0.35, spots: ["dock", "reeds"], times: ["dusk", "night", "dawn"], kg: [0.1, 0.5], strength: 0.2, stamina: 18, value: 12, body: "#cfd8e6", belly: "#ffffff", fin: "#8fa3bd", pattern: "shine" },
-  { id: "perch", name: "Bramble Perch", rarity: "Common", depth: 0.5, spots: ["reeds", "dock"], times: ["morning", "noon", "dusk"], kg: [0.6, 2.2], strength: 0.45, stamina: 38, value: 14, body: "#7fae56", belly: "#eef3c8", fin: "#4c7038", pattern: "stripes" },
-  { id: "goby", name: "Lantern Goby", rarity: "Uncommon", depth: 0.7, spots: ["dock", "channel"], times: ["night", "dusk"], kg: [0.4, 1.4], strength: 0.4, stamina: 34, value: 26, body: "#5b6fb8", belly: "#cdd8ff", fin: "#ffd166", pattern: "dots" },
-  { id: "trout", name: "Glasswater Trout", rarity: "Uncommon", depth: 0.45, spots: ["reeds"], times: ["dawn", "morning"], kg: [0.8, 3.4], strength: 0.6, stamina: 52, value: 24, body: "#6fb7a5", belly: "#f4e8c8", fin: "#d97b6c", pattern: "speckle" },
-  { id: "pike", name: "Reed Pike", rarity: "Rare", depth: 0.55, spots: ["reeds"], times: ["dusk", "noon"], kg: [2, 7], strength: 0.85, stamina: 70, value: 30, body: "#4e7a4a", belly: "#dfe8b8", fin: "#33502f", pattern: "long" },
-  { id: "catfish", name: "Mudbell Catfish", rarity: "Rare", depth: 0.9, spots: ["channel", "reeds"], times: ["night", "dusk"], kg: [3, 11], strength: 0.95, stamina: 88, value: 28, body: "#5d5470", belly: "#b8aec4", fin: "#3d3650", pattern: "whiskers" },
-  { id: "koi", name: "Ember Koi", rarity: "Rare", depth: 0.4, spots: ["dock"], times: ["dawn", "dusk"], kg: [1.5, 5], strength: 0.65, stamina: 64, value: 55, body: "#f2f0e6", belly: "#ffffff", fin: "#e4572e", pattern: "patches" },
-  { id: "sturgeon", name: "Old Channel Sturgeon", rarity: "Epic", depth: 0.95, spots: ["channel"], times: ["morning", "noon", "night"], kg: [8, 26], strength: 1.25, stamina: 120, value: 42, valueNote: "heavy", body: "#93a9ba", belly: "#e6edf2", fin: "#5d7284", pattern: "plates" },
-  { id: "eel", name: "Silver Ribbon Eel", rarity: "Epic", depth: 0.8, spots: ["channel", "reeds"], times: ["night"], kg: [1, 4.5], strength: 1.05, stamina: 96, value: 70, body: "#c9d4dc", belly: "#ffffff", fin: "#7e93a3", pattern: "ribbon" },
-  { id: "sunfish", name: "Dawn Sunfish", rarity: "Epic", depth: 0.3, spots: ["dock", "reeds"], times: ["dawn"], kg: [2, 6], strength: 0.9, stamina: 84, value: 64, body: "#f0a832", belly: "#ffe9b0", fin: "#c65d21", pattern: "disc" },
-  { id: "levi", name: "The Pale Leviathan", rarity: "Legendary", depth: 1, spots: ["channel"], times: ["night", "mist"], kg: [18, 40], strength: 1.6, stamina: 170, value: 110, body: "#e8e4da", belly: "#ffffff", fin: "#9fb4c0", pattern: "crown" },
+  { id: "sprat", name: "Copper Sprat", rarity: "Common", depth: 0.25, spots: ["dock"], times: ["dawn", "morning", "noon"], kg: [0.2, 0.8], strength: 0.25, stamina: 22, value: 9, body: "#e08a4c", belly: "#ffe3c2", fin: "#b85c2e", pattern: "bands", style: "dasher" },
+  { id: "minnow", name: "Moon Minnow", rarity: "Common", depth: 0.35, spots: ["dock", "reeds"], times: ["dusk", "night", "dawn"], kg: [0.1, 0.5], strength: 0.2, stamina: 18, value: 12, body: "#cfd8e6", belly: "#ffffff", fin: "#8fa3bd", pattern: "shine", style: "dasher" },
+  { id: "perch", name: "Bramble Perch", rarity: "Common", depth: 0.5, spots: ["reeds", "dock"], times: ["morning", "noon", "dusk"], kg: [0.6, 2.2], strength: 0.45, stamina: 38, value: 14, body: "#7fae56", belly: "#eef3c8", fin: "#4c7038", pattern: "stripes", style: "steady" },
+  { id: "goby", name: "Lantern Goby", rarity: "Uncommon", depth: 0.7, spots: ["dock", "channel"], times: ["night", "dusk"], kg: [0.4, 1.4], strength: 0.4, stamina: 34, value: 26, body: "#5b6fb8", belly: "#cdd8ff", fin: "#ffd166", pattern: "dots", style: "diver" },
+  { id: "trout", name: "Glasswater Trout", rarity: "Uncommon", depth: 0.45, spots: ["reeds"], times: ["dawn", "morning"], kg: [0.8, 3.4], strength: 0.6, stamina: 52, value: 24, body: "#6fb7a5", belly: "#f4e8c8", fin: "#d97b6c", pattern: "speckle", style: "dasher" },
+  { id: "pike", name: "Reed Pike", rarity: "Rare", depth: 0.55, spots: ["reeds"], times: ["dusk", "noon"], kg: [2, 7], strength: 0.85, stamina: 70, value: 30, body: "#4e7a4a", belly: "#dfe8b8", fin: "#33502f", pattern: "long", style: "dasher" },
+  { id: "catfish", name: "Mudbell Catfish", rarity: "Rare", depth: 0.9, spots: ["channel", "reeds"], times: ["night", "dusk"], kg: [3, 11], strength: 0.95, stamina: 88, value: 28, body: "#5d5470", belly: "#b8aec4", fin: "#3d3650", pattern: "whiskers", style: "diver" },
+  { id: "koi", name: "Ember Koi", rarity: "Rare", depth: 0.4, spots: ["dock"], times: ["dawn", "dusk"], kg: [1.5, 5], strength: 0.65, stamina: 64, value: 55, body: "#f2f0e6", belly: "#ffffff", fin: "#e4572e", pattern: "patches", style: "steady" },
+  { id: "sturgeon", name: "Old Channel Sturgeon", rarity: "Epic", depth: 0.95, spots: ["channel"], times: ["morning", "noon", "night"], kg: [8, 26], strength: 1.25, stamina: 120, value: 42, valueNote: "heavy", body: "#93a9ba", belly: "#e6edf2", fin: "#5d7284", pattern: "plates", style: "steady" },
+  { id: "eel", name: "Silver Ribbon Eel", rarity: "Epic", depth: 0.8, spots: ["channel", "reeds"], times: ["night"], kg: [1, 4.5], strength: 1.05, stamina: 96, value: 70, body: "#c9d4dc", belly: "#ffffff", fin: "#7e93a3", pattern: "ribbon", style: "dasher" },
+  { id: "sunfish", name: "Dawn Sunfish", rarity: "Epic", depth: 0.3, spots: ["dock", "reeds"], times: ["dawn"], kg: [2, 6], strength: 0.9, stamina: 84, value: 64, body: "#f0a832", belly: "#ffe9b0", fin: "#c65d21", pattern: "disc", style: "steady" },
+  { id: "levi", name: "The Pale Leviathan", rarity: "Legendary", depth: 1, spots: ["channel"], times: ["night", "mist"], kg: [18, 40], strength: 1.6, stamina: 170, value: 110, body: "#e8e4da", belly: "#ffffff", fin: "#9fb4c0", pattern: "crown", style: "diver" },
 ];
 
 export const LURES = [
@@ -60,6 +62,27 @@ export const QUESTS = [
   { id: "spots", text: "Catch fish at all 3 spots", target: 3, kind: "spots", reward: 100 },
   { id: "rich", text: "Earn 400 coins from catches", target: 400, kind: "earned", reward: 150 },
 ];
+
+// Fight personalities. surge: seconds a surge lasts; rest: seconds between
+// surges; pull: surge pull multiplier; tell: the telegraph shown before a
+// surge lands; hint: what the angler should do about it.
+export const FIGHT_STYLES = {
+  steady: {
+    label: "Steady puller", icon: "⇔", surge: [1.5, 2.1], rest: [3.4, 5.2], pull: 0.8,
+    tell: "shoulders down — long pull coming",
+    hint: "Give line early, win it back slowly.",
+  },
+  dasher: {
+    label: "Dash-and-rest", icon: "➤", surge: [0.55, 0.9], rest: [2.2, 3.6], pull: 1.35,
+    tell: "tail coiling — dash coming",
+    hint: "Reel hard while it rests after the dash.",
+  },
+  diver: {
+    label: "Deep diver", icon: "⬇", surge: [1.1, 1.7], rest: [2.8, 4.4], pull: 1.05,
+    tell: "nose down — sounding deep",
+    hint: "Keep it up: it pulls harder deep.",
+  },
+};
 
 export const RARITY_ORDER = { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4 };
 export const RARITY_COLOR = { Common: "#b8c4ce", Uncommon: "#7fd08a", Rare: "#6db3f2", Epic: "#c792ea", Legendary: "#ffd166" };

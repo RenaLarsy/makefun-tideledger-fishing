@@ -1,19 +1,30 @@
-// Screenshot scenes (?shot=cover|fight|ledger|shop): real game states, posed mid-action
-// so each frame shows the water, the line, the fish and what the day was worth.
+// Screenshot scenes (?shot=cover|fight|ledger|shop): real game states, posed
+// mid-action so the four frames together show the whole loop — the bobber
+// dive and strike window, the fight and its telegraph, the day ledger, and
+// the tackle shop. Each is a state the game itself reaches in play.
 import { SPECIES, LURES } from "./species.js";
-import { spawnAmbient, recordCatch, makeCatch, depthY } from "./state.js";
+import { spawnAmbient, recordCatch, makeCatch, depthY, strikeMultiplier } from "./state.js";
 
 const byId = (id) => SPECIES.find((sp) => sp.id === id);
 
 function seedDay(s) {
   s.phase = "aim"; s.coins = 186; s.score = 412;
-  const plan = [["sprat", 0.62], ["perch", 1.84], ["trout", 2.41], ["koi", 3.18], ["goby", 0.94], ["pike", 4.62]];
-  for (const [id, kg] of plan) {
-    const c = makeCatch(s, byId(id), 0.9);
-    c.kg = kg; c.coins = Math.round(kg * c.sp.value * 1.5);
+  // A believable day so far, strike grades and streak included: the ledger
+  // shows what fast hooksets were worth, not just weights and coins.
+  const plan = [
+    ["sprat", 0.62, "Good", 1, "Lantern Dock", "Dawn"], ["perch", 1.84, "Perfect", 2, "Reed Maze", "Morning"],
+    ["trout", 2.41, "Late", 0, "Reed Maze", "Dawn"], ["koi", 3.18, "Good", 1, "Lantern Dock", "Dusk"],
+    ["goby", 0.94, "Perfect", 2, "Lantern Dock", "Lantern Night"], ["pike", 4.62, "Perfect", 3, "Reed Maze", "Dusk"],
+  ];
+  for (const [id, kg, grade, streak, spot, time] of plan) {
+    const strike = { grade, streak, mult: strikeMultiplier(streak, grade) };
+    const c = makeCatch(s, byId(id), 0.9, strike);
+    c.kg = kg; c.coins = Math.round(kg * c.sp.value * 1.5 * strike.mult);
+    c.spot = spot; c.time = time;
     recordCatch(s, c);
   }
   s.coins = 186; s.score = 486; s.questsDone.add("first"); s.questsDone.add("five");
+  s.strikeStreak = 3; s.bestStreak = 3;
 }
 
 function hook(s, id, x, depth, tension, surge) {
@@ -22,7 +33,9 @@ function hook(s, id, x, depth, tension, surge) {
   s.hooked = {
     sp, x, y: depthY(depth), depth, dir: -1, size: Math.min(196, 92 + Math.sqrt(sp.kg[1]) * 22),
     dist: (x - 300) / 38, stamina: sp.stamina * 0.55, maxStamina: sp.stamina,
-    surge, surgeT: 2.4, pullPhase: 1.2, tilt: -0.18, quality: 0.88, zoneT: 4, fightT: 7,
+    surge, surgeT: 0.5, pullPhase: 1.2, tilt: 0.3, quality: 0.88, zoneT: 4, fightT: 7,
+    strike: { grade: "Perfect", streak: 4, mult: strikeMultiplier(4, "Perfect") },
+    warn: surge <= 0, restT: 0, resting: false,
   };
   s.lurePos = { x, y: depthY(depth) };
 }
@@ -30,14 +43,23 @@ function hook(s, id, x, depth, tension, surge) {
 export function applyShot(s, name) {
   seedDay(s);
   if (name === "cover") {
+    // The dive itself: bobber pulled under at dusk, an Ember Koi lunging at
+    // the lure, and the strike needle still inside the Perfect window.
     s.spot = 0; s.timeIdx = 3; s.weatherIdx = 1; s.lure = 2; s.luresOwned.add(2);
-    spawnAmbient(s); hook(s, "koi", 830, 0.34, 0.55, 0);
-    s.message = "Ember Koi on! Keep the tension in the green…"; s.messageT = 9;
+    spawnAmbient(s);
+    s.phase = "bite"; s.biteFish = byId("koi"); s.biteT = 0.72;
+    s.lureDepth = 0.34; s.lurePos = { x: 806, y: depthY(0.34) };
+    s.ripples.push({ x: 806, age: 0.25, life: 1.4 }, { x: 806, age: 0.7, life: 1.4 });
+    s.message = ""; s.messageT = 0;
   } else if (name === "fight") {
+    // Deep Channel at noon: a steady puller showing its tell ¾s before the
+    // long surge, Perfect-strike multiplier riding on the sale.
     s.spot = 2; s.timeIdx = 2; s.weatherIdx = 0; s.lure = 3; s.luresOwned.add(3);
     s.gear = { rod: 1, reel: 1, line: 1 };
-    spawnAmbient(s); hook(s, "sturgeon", 880, 0.4, 0.8, 0.9);
-    s.message = "It surges for the channel — ease off the reel!"; s.messageT = 9;
+    spawnAmbient(s); hook(s, "sturgeon", 880, 0.42, 0.64, 0);
+    s.strikeStreak = 4; s.bestStreak = 4;
+    s.toast = "✦ PERFECT STRIKE! Streak 4 · sale ×1.52"; s.toastT = 9;
+    s.message = ""; s.messageT = 0;
   } else if (name === "ledger") {
     s.spot = 1; s.timeIdx = 1; s.weatherIdx = 2;
     spawnAmbient(s); s.phase = "ledger";

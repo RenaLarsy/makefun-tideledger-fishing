@@ -1,6 +1,6 @@
 // Scene rendering: sky, water, dock, angler, rod and line, fish and weather.
 // The bay changes with spot, time of day and weather, so where and when you fish reads at a glance.
-import { W, H, WATER_Y, spotOf, timeOf, weatherOf, depthY } from "./state.js";
+import { W, H, WATER_Y, spotOf, timeOf, weatherOf, depthY, fightStyleOf } from "./state.js";
 import { drawFish } from "./fish-art.js";
 import { clamp, lerp } from "./random.js";
 
@@ -198,11 +198,28 @@ function lineAndLure(ctx, s, tip) {
   ctx.stroke();
   if (!s.hooked && s.lurePos) drawLure(ctx, s, target.x, target.y, 1);
   if (s.phase === "wait" || s.phase === "bite") { // bobber on the surface above the lure
-    const bx = target.x, by = WATER_Y + Math.sin(s.t * 3) * 2.5 + (s.phase === "bite" ? Math.sin(s.t * 30) * 4 : 0);
+    const diving = s.phase === "bite";
+    // On the bite the bobber is pulled under: half-sunk, ringed with splash
+    // ripples, so the dive reads in a single still frame.
+    const bx = target.x, by = WATER_Y + Math.sin(s.t * 3) * 2.5 + (diving ? 13 + Math.sin(s.t * 30) * 3 : 0);
     ctx.strokeStyle = "rgba(240,248,255,0.55)"; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(target.x, target.y); ctx.stroke();
-    ctx.fillStyle = "#e4572e"; ctx.beginPath(); ctx.arc(bx, by - 3, 7, Math.PI, 7); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(bx, by - 3, 7, 0, Math.PI); ctx.fill();
+    if (diving) {
+      for (let i = 0; i < 3; i++) {
+        const rr = 16 + i * 17 + Math.sin(s.t * 9 + i * 2) * 3;
+        ctx.strokeStyle = `rgba(255,255,255,${0.75 - i * 0.2})`; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.ellipse(bx, WATER_Y + 3, rr, rr * 0.22, 0, 0, 7); ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(230,248,255,0.95)";
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI / 2 + (i - 4) * 0.32, d = 20 + ((i * 13) % 17);
+        ctx.beginPath(); ctx.arc(bx + Math.cos(a) * d, WATER_Y - 4 + Math.sin(a) * d * 0.8, 2.6, 0, 7); ctx.fill();
+      }
+    }
+    ctx.fillStyle = "#e4572e"; ctx.beginPath(); ctx.arc(bx, by - 3, 8, Math.PI, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(bx, by - 3, 8, 0, Math.PI); ctx.fill();
+    ctx.strokeStyle = "rgba(20,40,60,0.6)"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(bx, by - 3, 8, 0, 7); ctx.stroke();
   }
 }
 
@@ -263,9 +280,35 @@ export function drawScene(ctx, s) {
   }
   const tip = dockAndAngler(ctx, s);
   lineAndLure(ctx, s, tip);
+  if (s.phase === "bite" && s.biteFish && s.lurePos) {
+    // The fish itself, lunging up at the lure with its mouth open: the bite
+    // is a fish taking the bait, not just a prompt over empty water.
+    const sp = s.biteFish;
+    const size = Math.min(210, 96 + Math.sqrt(sp.kg[1]) * 24);
+    drawFish(ctx, sp, s.lurePos.x + size * 0.42, s.lurePos.y + 16, size, -1, s.t,
+      { thrash: true, tilt: -0.34, openMouth: true, glow: "rgba(255,209,102,0.85)" });
+  }
   if (s.hooked) {
     const h = s.hooked;
     drawFish(ctx, h.sp, h.x, h.y, h.size, h.dir, s.t, { thrash: true, tilt: h.tilt, openMouth: true, glow: h.surge > 0 ? "rgba(255,120,90,0.8)" : null });
+    if (h.warn || h.resting) {
+      // Telegraph ring + style icon above the fish, ¾s before the surge:
+      // the tell is in the water where the eye already is, not only in text.
+      const style = fightStyleOf(h.sp);
+      const pulse = 1 + Math.sin(s.t * 14) * 0.12;
+      ctx.save();
+      ctx.strokeStyle = h.resting ? "rgba(140,230,160,0.9)" : "rgba(255,150,110,0.95)";
+      ctx.lineWidth = 3.4; ctx.setLineDash([9, 7]);
+      ctx.beginPath(); ctx.ellipse(h.x, h.y, h.size * 0.62 * pulse, h.size * 0.34 * pulse, 0, 0, 7); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = h.resting ? "rgba(24,70,44,0.88)" : "rgba(96,36,24,0.9)";
+      ctx.beginPath(); ctx.roundRect(h.x - 52, h.y - h.size * 0.34 - 46, 104, 34, 10); ctx.fill();
+      ctx.font = "800 17px 'Trebuchet MS',sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff3e0";
+      const tellWord = h.sp.style === "dasher" ? "dash!" : h.sp.style === "diver" ? "dive!" : "pull!";
+      ctx.fillText(h.resting ? "💤 resting" : `${style.icon} ${tellWord}`, h.x, h.y - h.size * 0.34 - 29);
+      ctx.restore();
+    }
   }
   weatherFx(ctx, s);
   ctx.restore();

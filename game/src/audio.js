@@ -37,6 +37,7 @@ export const sfx = {
   nibble: () => tone(880, 0.07, "triangle", 0.04),
   bite: () => { tone(1245, 0.22, "triangle", 0.1); tone(1868, 0.3, "sine", 0.06); },
   hook: () => { noise(0.2, 600, 0.06); tone(300, 0.18, "triangle", 0.07, 240); },
+  perfect: () => [1319, 1760, 2349].forEach((f, i) => setTimeout(() => tone(f, 0.22, "triangle", 0.08), i * 55)),
   reel: () => tone(1500 + Math.random() * 500, 0.03, "square", 0.012),
   snap: () => { noise(0.15, 2600, 0.09); tone(1400, 0.2, "sawtooth", 0.04, -1100); },
   splash: () => noise(0.4, 700, 0.07),

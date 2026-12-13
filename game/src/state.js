@@ -1,6 +1,6 @@
 // Game state for one day on Glasswater Bay, plus the rules that read it:
 // which fish are awake, what a catch is worth, and how gear changes the fight.
-import { SPOTS, TIMES, WEATHERS, SPECIES, LURES, RARITY_ORDER } from "./species.js";
+import { SPOTS, TIMES, WEATHERS, SPECIES, LURES, RARITY_ORDER, FIGHT_STYLES } from "./species.js";
 import { makeRng, clamp } from "./random.js";
 
 export const W = 1280, H = 720, WATER_Y = 300;
@@ -22,6 +22,9 @@ export function createState(seed) {
     lastCatch: null, message: "", messageT: 0, toast: "", toastT: 0,
     particles: [], ripples: [], birds: [], shake: 0, flash: 0,
     shopSel: 0, ledgerTab: "log", castQuality: "",
+    // Strike streak: consecutive Perfect/Good strikes that ended in a landed
+    // fish. It raises what each catch sells for; a miss or a lost fish ends it.
+    strikeStreak: 0, bestStreak: 0, lastStrike: null,
   };
 }
 
@@ -37,6 +40,25 @@ export function tensionZone(s) {
 }
 export function reelSpeed(s) { return 0.055 + s.gear.reel * 0.02; }
 export function castReach(s) { return 0.62 + s.gear.rod * 0.11; }
+export function fightStyleOf(sp) { return FIGHT_STYLES[sp.style] || FIGHT_STYLES.steady; }
+
+// The bite window is 0.9s. Strike inside the first slice for Perfect, the
+// next for Good; anything later still hooks, but it is a Late strike and it
+// breaks the streak. The windows are drawn on the bite prompt so the grade
+// is a timing skill the player can read, not a hidden dice roll.
+export const BITE_WINDOW = 0.9, PERFECT_WINDOW = 0.3, GOOD_WINDOW = 0.58;
+export function gradeStrike(reactionSeconds) {
+  if (reactionSeconds <= PERFECT_WINDOW) return "Perfect";
+  if (reactionSeconds <= GOOD_WINDOW) return "Good";
+  return "Late";
+}
+// Each streak step is worth +8% on the sale, capped at eight steps (×1.64).
+// A Perfect strike also pays a flat ×1.15 on top: timing the dive is the
+// single most rewarded moment in the loop.
+export function strikeMultiplier(streak, grade) {
+  const base = 1 + Math.min(streak, 8) * 0.08;
+  return +(base * (grade === "Perfect" ? 1.15 : 1)).toFixed(2);
+}
 
 // Which species are feeding here, now, at this lure depth — and how keenly.
 export function feedingFish(s, depth) {
@@ -64,14 +86,20 @@ export function rollSpecies(s, depth) {
   return pool[pool.length - 1].sp;
 }
 
-// A catch: weight skewed small, value from species rate, rarity and a clean fight bonus.
-export function makeCatch(s, sp, fightQuality) {
+// A catch: weight skewed small, value from species rate, a clean-fight bonus
+// for time spent in the green, and the strike-streak multiplier the hookset
+// earned. `strike` is { grade, streak, mult } from the moment of the strike.
+export function makeCatch(s, sp, fightQuality, strike = null) {
   const skew = Math.pow(s.rng.next(), 1.6);
   const kg = +(sp.kg[0] + skew * (sp.kg[1] - sp.kg[0])).toFixed(2);
   const clean = fightQuality > 0.85 ? 1.5 : fightQuality > 0.6 ? 1.2 : 1;
-  const coins = Math.max(2, Math.round(kg * sp.value * clean));
+  const strikeMult = strike ? strike.mult : 1;
+  const coins = Math.max(2, Math.round(kg * sp.value * clean * strikeMult));
   const isRecord = !s.journal[sp.id] || kg > s.journal[sp.id].best;
-  return { sp, kg, coins, clean, isRecord, spot: spotOf(s).name, time: timeOf(s).name };
+  return {
+    sp, kg, coins, clean, isRecord, spot: spotOf(s).name, time: timeOf(s).name,
+    strikeGrade: strike ? strike.grade : null, strikeMult, streak: strike ? strike.streak : 0,
+  };
 }
 
 export function recordCatch(s, c) {

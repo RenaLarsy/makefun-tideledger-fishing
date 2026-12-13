@@ -1,6 +1,6 @@
 // Interface: top bar, spot tabs, power and tension meters, catch card,
 // the day ledger (log + species journal) and the tackle shop.
-import { W, H, spotOf, timeOf, weatherOf, lureOf, tensionZone } from "./state.js";
+import { W, H, spotOf, timeOf, weatherOf, lureOf, tensionZone, fightStyleOf, strikeMultiplier, BITE_WINDOW, PERFECT_WINDOW, GOOD_WINDOW } from "./state.js";
 import { SPOTS, SPECIES, LURES, UPGRADES, QUESTS, RARITY_COLOR, RARITY_ORDER } from "./species.js";
 import { drawFish } from "./fish-art.js";
 import { clamp } from "./random.js";
@@ -31,6 +31,12 @@ export function drawTopBar(ctx, s) {
     ctx.fillStyle = active ? "rgba(255,209,102,0.94)" : "rgba(10,26,40,0.72)"; ctx.fill();
     text(ctx, `${i + 1}  ${sp.name}`, x + 110, 98, 18, active ? "#243447" : "#e8f2f8", "center", 800);
   });
+  // strike-streak chip: what the next landed fish will sell for
+  panel(ctx, 14, 126, 330, 36, 12);
+  const nextMult = strikeMultiplier(s.strikeStreak + 1, "Good");
+  text(ctx, s.strikeStreak > 0
+    ? `🔥 Strike streak ${s.strikeStreak} · next sale ×${nextMult.toFixed(2)}`
+    : "🎯 Strike fast on the dive to start a streak", 179, 144, 16, s.strikeStreak > 0 ? "#ffb37c" : "#cfe6f2", "center", 800);
   // lure chip + next quest
   panel(ctx, W - 424, 128, 410, 40, 12);
   text(ctx, `Lure: ${lureOf(s).name}  (Q to swap)`, W - 219, 148, 16, "#ffe9b0", "center");
@@ -39,7 +45,9 @@ export function drawTopBar(ctx, s) {
     panel(ctx, W - 424, 76, 410, 44, 12);
     text(ctx, `Quest: ${q.text}  ·  +${q.reward}🪙`, W - 219, 98, 16.5, "#ffe9b0", "center");
   }
-  if (s.messageT > 0) {
+  // The fight meter and bite prompt own the bottom/centre while they are up,
+  // so the message line steps aside instead of stacking over them.
+  if (s.messageT > 0 && s.phase !== "fight" && s.phase !== "bite") {
     ctx.globalAlpha = clamp(s.messageT, 0, 1);
     panel(ctx, W / 2 - 360, H - 74, 720, 52, 14);
     text(ctx, s.message, W / 2, H - 48, 19, "#fff6dd", "center", 700);
@@ -47,8 +55,8 @@ export function drawTopBar(ctx, s) {
   }
   if (s.toastT > 0) {
     ctx.globalAlpha = clamp(s.toastT, 0, 1);
-    panel(ctx, W / 2 - 300, 132, 600, 46, 14);
-    text(ctx, s.toast, W / 2, 155, 19, "#ffd166", "center", 800);
+    panel(ctx, W / 2 - 270, 180, 540, 46, 14);
+    text(ctx, s.toast, W / 2, 203, 18, "#ffd166", "center", 800);
     ctx.globalAlpha = 1;
   }
 }
@@ -67,10 +75,18 @@ export function drawPowerMeter(ctx, s) {
 
 export function drawTensionMeter(ctx, s) {
   const h = s.hooked; if (!h) return;
-  const x = W / 2 - 300, y = H - 128, w = 600, [lo, hi] = tensionZone(s);
-  panel(ctx, x - 20, y - 58, w + 40, 118, 16);
-  const label = h.surge > 0 ? "⚠ IT SURGES — ease off!" : s.tension > hi ? "TOO TIGHT — release!" : s.tension < lo ? "TOO SLACK — hold to reel!" : "Perfect tension — keep it there!";
-  text(ctx, `${h.sp.name} · ${label}`, W / 2, y - 34, 20, h.surge > 0 ? "#ff9d8a" : "#ffe9b0", "center", 800);
+  const x = W / 2 - 300, y = H - 104, w = 600, [lo, hi] = tensionZone(s);
+  const style = fightStyleOf(h.sp);
+  panel(ctx, x - 20, y - 86, w + 40, 146, 16);
+  const label = h.surge > 0 ? "⚠ IT SURGES — ease off!"
+    : h.warn ? `⚠ ${style.tell}…`
+    : h.resting ? "It rests after the dash — reel hard, now!"
+    : s.tension > hi ? "TOO TIGHT — release!"
+    : s.tension < lo ? "TOO SLACK — hold to reel!"
+    : "Perfect tension — keep it there!";
+  text(ctx, `${h.sp.name} · ${label}`, W / 2, y - 62, 19, h.surge > 0 || h.warn ? "#ff9d8a" : h.resting ? "#a8e6a1" : "#ffe9b0", "center", 800);
+  const strikeNote = h.strike ? ` · ${h.strike.grade} strike ×${h.strike.mult.toFixed(2)}` : "";
+  text(ctx, `${style.icon} ${style.label} — ${style.hint}${strikeNote}`, W / 2, y - 36, 15, "#cfe6f2", "center", 700);
   ctx.beginPath(); ctx.roundRect(x, y, w, 30, 15); ctx.fillStyle = "rgba(255,255,255,0.15)"; ctx.fill();
   ctx.beginPath(); ctx.roundRect(x + w * lo, y, w * (hi - lo), 30, 8); ctx.fillStyle = "rgba(110,220,140,0.85)"; ctx.fill();
   ctx.beginPath(); ctx.roundRect(x + w * 0.9, y, w * 0.1, 30, 8); ctx.fillStyle = "rgba(228,87,46,0.9)"; ctx.fill();
@@ -88,7 +104,7 @@ export function drawTensionMeter(ctx, s) {
 // Depth gauge while waiting: where the lure hangs vs where this spot's fish feed.
 export function drawDepthGauge(ctx, s) {
   const x = W - 86, y0 = 210, y1 = 560;
-  panel(ctx, x - 34, y0 - 44, 96, y1 - y0 + 84, 14);
+  panel(ctx, x - 34, y0 - 44, 96, y1 - y0 + 98, 14);
   text(ctx, "DEPTH", x + 14, y0 - 24, 14, "#ffe9b0", "center", 800);
   ctx.beginPath(); ctx.roundRect(x, y0, 16, y1 - y0, 8);
   ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill();
@@ -98,35 +114,56 @@ export function drawDepthGauge(ctx, s) {
   const ly = y0 + s.lureDepth * (y1 - y0);
   ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(x + 8, ly, 9, 0, 7); ctx.fill();
   ctx.strokeStyle = "#243447"; ctx.lineWidth = 2; ctx.stroke();
-  text(ctx, `${(s.lureDepth * 9).toFixed(1)}m`, x + 14, y1 + 24, 15, "#ffe9b0", "center", 800);
-  text(ctx, "W/S", x + 14, y1 + 44 - 84 + 84, 12, "#9fc3d8", "center");
+  text(ctx, `${(s.lureDepth * 9).toFixed(1)}m`, x + 14, y1 + 22, 15, "#ffe9b0", "center", 800);
+  text(ctx, "W/S", x + 14, y1 + 42, 12, "#9fc3d8", "center");
 }
 
 export function drawBitePrompt(ctx, s) {
-  const pulse = 1 + Math.sin(s.t * 18) * 0.07;
-  ctx.save(); ctx.translate(W / 2, 210); ctx.scale(pulse, pulse);
-  panel(ctx, -190, -40, 380, 80, 18);
-  text(ctx, "❗ BITE!  Press SPACE / click!", 0, 0, 27, "#ffd166", "center", 900);
+  const pulse = 1 + Math.sin(s.t * 18) * 0.05;
+  const elapsed = clamp(BITE_WINDOW - s.biteT, 0, BITE_WINDOW);
+  ctx.save(); ctx.translate(W / 2, 216); ctx.scale(pulse, pulse);
+  panel(ctx, -270, -52, 540, 104, 18);
+  text(ctx, "❗ BITE!  STRIKE — SPACE / click!", 0, -26, 28, "#ffd166", "center", 900);
+  // Timing bar: the needle sweeps Perfect (gold) → Good (green) → Late (red).
+  // Strike in the gold to build the streak that raises the sale price.
+  const bx = -230, bw = 460, by = 2;
+  const zones = [
+    [0, PERFECT_WINDOW / BITE_WINDOW, "#ffd166", "PERFECT"],
+    [PERFECT_WINDOW / BITE_WINDOW, GOOD_WINDOW / BITE_WINDOW, "#6fdc8c", "GOOD"],
+    [GOOD_WINDOW / BITE_WINDOW, 1, "#e4572e", "LATE"],
+  ];
+  for (const [a, b, col, name] of zones) {
+    ctx.beginPath(); ctx.roundRect(bx + bw * a + 1, by, bw * (b - a) - 2, 18, 6);
+    ctx.fillStyle = col; ctx.fill();
+    text(ctx, name, bx + bw * (a + b) / 2, by + 34, 13.5, col, "center", 900);
+  }
+  const nx = bx + bw * (elapsed / BITE_WINDOW);
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.moveTo(nx, by - 4); ctx.lineTo(nx - 8, by - 18); ctx.lineTo(nx + 8, by - 18); ctx.closePath(); ctx.fill();
+  ctx.fillRect(nx - 2, by - 4, 4, 26);
   ctx.restore();
 }
 
 export function drawTitle(ctx, s) {
   ctx.fillStyle = "rgba(6,18,32,0.42)"; ctx.fillRect(0, 0, W, H);
-  panel(ctx, W / 2 - 420, 108, 840, 452, 24);
-  text(ctx, "TIDELEDGER", W / 2, 178, 64, "#ffd166", "center", 900);
-  text(ctx, "a day of fishing on Glasswater Bay", W / 2, 228, 24, "#cfe6f2", "center");
+  panel(ctx, W / 2 - 420, 92, 840, 492, 24);
+  text(ctx, "TIDELEDGER", W / 2, 156, 64, "#ffd166", "center", 900);
+  text(ctx, "a day of fishing on Glasswater Bay", W / 2, 204, 24, "#cfe6f2", "center");
   const lines = [
     "🎣  Hold SPACE / mouse to charge the cast, release in the gold.",
     "🪱  Sink the lure with W/S or mouse — match the depth fish feed at.",
-    "❗  When the bobber dives, strike fast. Then hold & release to keep",
-    "      line tension in the green while the fish surges and tires.",
+    "❗  When the bobber dives, strike in the gold for a Perfect hookset:",
+    "      streaks of fast strikes raise what every catch sells for.",
+    "🎣  Then hold & release to keep tension in the green. Steady pullers,",
+    "      dash-and-rest fish and deep divers each surge their own way —",
+    "      read the tell above the fish before the surge lands.",
     "🌅  Spots, time of day and weather change who is hungry. Sell the",
     "      day in the ledger (J), upgrade gear in the shop (B).",
   ];
-  lines.forEach((l, i) => text(ctx, l, W / 2 - 330, 282 + i * 34, 19.5, "#f4ecd8"));
+  lines.forEach((l, i) => text(ctx, l, W / 2 - 330, 248 + i * 31, 19, "#f4ecd8"));
   const pulse = 0.75 + Math.sin(s.t * 4) * 0.25;
   ctx.globalAlpha = pulse;
-  text(ctx, "Press SPACE or click to start fishing", W / 2, 522, 25, "#ffd166", "center", 900);
+  text(ctx, "Press SPACE or click to start fishing", W / 2, 548, 25, "#ffd166", "center", 900);
   ctx.globalAlpha = 1;
 }
 
@@ -137,16 +174,18 @@ export function drawHelp(ctx, s) {
   const rows = [
     ["Cast", "Hold SPACE / mouse / touch, release in the gold band. Too weak plops short; full power overshoots into snags."],
     ["Depth", "While waiting, W/S, ↑/↓ or mouse Y moves the lure. Watch cruising fish: their depth is the hint."],
-    ["Bite", "Nibbles tease first. On the big dive (❗), strike within a heartbeat or it spits the hook."],
+    ["Bite", "Nibbles tease first. On the dive (❗) the needle sweeps Perfect → Good → Late: strike in the gold."],
+    ["Streak", "Perfect/Good strikes build a streak (+8% sale each, Perfect ×1.15 more). Late, a miss or a lost fish ends it."],
     ["Fight", "Hold to reel (tension rises), release to give line. Green zone tires the fish and gains metres."],
-    ["Surges", "A hooked fish telegraphs a surge — ease off, or the line snaps. Long slack lets it shake free."],
+    ["Styles", "Steady pullers surge long; dash-and-rest fish burst then rest (reel hard!); deep divers pull harder deep."],
+    ["Surges", "Every surge is telegraphed ¾s ahead — read the tell, ease off, or the line snaps. Slack shakes it free."],
     ["Spots", "1 Lantern Dock (shallows) · 2 Reed Maze (mid) · 3 Deep Channel (heavy fish, deep lure)."],
     ["Day", "Each cast moves time on: dawn → morning → noon → dusk → lantern night. Weather rolls in too."],
     ["Ledger/Shop", "J: catch log + species journal. B: rods, reels, line, lures. Q swaps lure. P pause, M mute."],
   ];
   rows.forEach(([k, v], i) => {
-    text(ctx, k, W / 2 - 390, 196 + i * 50, 19, "#ffd166", "left", 800);
-    text(ctx, v, W / 2 - 252, 196 + i * 50, 17.5, "#f4ecd8");
+    text(ctx, k, W / 2 - 390, 188 + i * 43, 18.5, "#ffd166", "left", 800);
+    text(ctx, v, W / 2 - 252, 188 + i * 43, 16.5, "#f4ecd8");
   });
   text(ctx, "Press H or SPACE to return to the water", W / 2, 606, 19, "#9fc3d8", "center");
 }
@@ -167,7 +206,11 @@ export function drawCatchCard(ctx, s) {
   ctx.restore();
   text(ctx, c.sp.name, W / 2, 424, 36, RARITY_COLOR[c.sp.rarity], "center", 900);
   text(ctx, `${c.sp.rarity} · ${c.kg.toFixed(2)} kg · ${c.spot} at ${c.time.toLowerCase()}`, W / 2, 462, 20, "#cfe6f2", "center");
-  text(ctx, `Sold for 🪙 ${c.coins}${c.clean > 1 ? `  (clean-fight bonus ×${c.clean})` : ""}   ·   Day total: ${s.catches} fish, 🪙 ${s.earned} earned`, W / 2, 498, 19, "#ffe9b0", "center", 700);
+  const bonusBits = [
+    c.clean > 1 ? `clean fight ×${c.clean}` : null,
+    c.strikeGrade ? `${c.strikeGrade} strike${c.streak > 1 ? `, streak ${c.streak}` : ""} ×${c.strikeMult.toFixed(2)}` : null,
+  ].filter(Boolean).join(" · ");
+  text(ctx, `Sold for 🪙 ${c.coins}${bonusBits ? `  (${bonusBits})` : ""}   ·   Day total: ${s.catches} fish, 🪙 ${s.earned} earned`, W / 2, 498, 18.5, "#ffe9b0", "center", 700);
   text(ctx, "SPACE / click to cast again · J ledger · B shop", W / 2, 536, 17, "#9fc3d8", "center");
 }
 
@@ -175,7 +218,7 @@ export function drawLedger(ctx, s) {
   ctx.fillStyle = "rgba(6,18,32,0.6)"; ctx.fillRect(0, 0, W, H);
   panel(ctx, 90, 84, W - 180, H - 150, 22);
   text(ctx, `📒 Day ${s.day} Ledger — what the day was worth`, W / 2, 128, 30, "#ffd166", "center", 900);
-  text(ctx, `${s.catches} fish landed · 🪙 ${s.earned} earned · heaviest ${s.heaviest.toFixed(2)} kg · score ★ ${s.score} · purse 🪙 ${s.coins}`, W / 2, 164, 19, "#cfe6f2", "center");
+  text(ctx, `${s.catches} fish landed · 🪙 ${s.earned} earned · heaviest ${s.heaviest.toFixed(2)} kg · best strike streak 🔥 ${s.bestStreak} · score ★ ${s.score}`, W / 2, 164, 19, "#cfe6f2", "center");
   // left: catch log
   text(ctx, "Catch log", 150, 206, 21, "#ffe9b0", "left", 800);
   if (!s.log.length) text(ctx, "Nothing yet — the bay is waiting.", 150, 242, 17, "#9fc3d8");
@@ -183,7 +226,7 @@ export function drawLedger(ctx, s) {
     const y = 240 + i * 40;
     drawFish(ctx, c.sp, 196, y, 74, 1, s.t + i, {});
     text(ctx, `${c.sp.name}`, 248, y - 8, 17.5, RARITY_COLOR[c.sp.rarity], "left", 700);
-    text(ctx, `${c.kg.toFixed(2)} kg · ${c.spot} · ${c.time}`, 248, y + 13, 14.5, "#9fc3d8");
+    text(ctx, `${c.kg.toFixed(2)} kg · ${c.spot} · ${c.time}${c.strikeGrade ? ` · ${c.strikeGrade} strike ×${c.strikeMult.toFixed(2)}` : ""}`, 248, y + 13, 14.5, "#9fc3d8");
     text(ctx, `🪙 ${c.coins}`, 640, y, 18, "#ffd166", "right", 800);
   });
   // right: species journal

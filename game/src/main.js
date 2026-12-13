@@ -1,7 +1,7 @@
 // Tideledger — a day of fishing on Glasswater Bay.
 // Cast with timing, sink to the depth fish are feeding at, strike the bite,
 // then read the tension: hold to reel, release through surges, land the fish.
-import { W, H, WATER_Y, createState, spawnAmbient, rollSpecies, makeCatch, recordCatch, say, toast, tensionZone, reelSpeed, castReach, spotOf, timeOf, weatherOf } from "./state.js";
+import { W, H, WATER_Y, createState, spawnAmbient, rollSpecies, makeCatch, recordCatch, say, toast, tensionZone, reelSpeed, castReach, spotOf, timeOf, weatherOf, fightStyleOf, gradeStrike, strikeMultiplier, BITE_WINDOW } from "./state.js";
 import { SPECIES, LURES, UPGRADES, QUESTS, RARITY_ORDER } from "./species.js";
 import { drawScene, depthY } from "./render.js";
 import { drawTopBar, drawPowerMeter, drawTensionMeter, drawBitePrompt, drawDepthGauge, drawTitle, drawHelp, drawCatchCard, drawLedger, drawShop } from "./hud.js";
@@ -99,39 +99,55 @@ function beginBite() {
     say(s, `Nothing feeds at this depth at ${spotOf(s).name} in the ${timeOf(s).name.toLowerCase()} — try another depth or spot.`, 4);
     return;
   }
-  s.biteFish = sp; s.phase = "bite"; s.biteT = 0.9;
+  s.biteFish = sp; s.phase = "bite"; s.biteT = BITE_WINDOW;
   splash(s.lurePos.x, 18); sfx.bite(); s.shake = 5;
   statusEl.textContent = "Bite! Strike now!";
 }
 function strike() {
   const sp = s.biteFish;
   const size = 62 + Math.sqrt((sp.kg[0] + sp.kg[1]) / 2) * 26;
+  // Grade the hookset by reaction time. Perfect/Good build the streak that
+  // raises the sale price; Late still hooks, but the streak is gone.
+  const grade = gradeStrike(BITE_WINDOW - s.biteT);
+  s.strikeStreak = grade === "Late" ? 0 : s.strikeStreak + 1;
+  s.bestStreak = Math.max(s.bestStreak, s.strikeStreak);
+  const strikeInfo = { grade, streak: s.strikeStreak, mult: strikeMultiplier(s.strikeStreak, grade) };
+  s.lastStrike = strikeInfo;
+  const style = fightStyleOf(sp);
   s.hooked = {
     sp, x: s.lurePos.x, y: depthY(s.lureDepth), depth: s.lureDepth, dir: -1, size,
     dist: Math.max(4, (s.lurePos.x - 300) / 38),
     stamina: sp.stamina, maxStamina: sp.stamina,
     surge: 0, surgeT: s.rng.range(2.2, 4), pullPhase: s.rng.range(0, 6),
     tilt: 0, quality: 1, zoneT: 0, fightT: 0,
+    strike: strikeInfo, warn: false, restT: 0, resting: false,
   };
   s.phase = "fight"; s.tension = 0.42; s.slackT = 0; s.strainT = 0;
   splash(s.lurePos.x, 30); bubbles(s.lurePos.x, depthY(s.lureDepth), 14);
-  sfx.hook(); s.shake = 7; s.flash = 0.5;
-  say(s, `Hooked! Something ${RARITY_ORDER[sp.rarity] >= 2 ? "heavy" : "lively"} — hold to reel, release through its surges.`, 3.6);
-  statusEl.textContent = "Fish hooked. Keep tension in the green zone.";
+  if (grade === "Perfect") { sfx.perfect(); s.flash = 0.85; } else { sfx.hook(); s.flash = 0.5; }
+  s.shake = 7;
+  toast(s, grade === "Perfect" ? `✦ PERFECT STRIKE! Streak ${s.strikeStreak} · sale ×${strikeInfo.mult.toFixed(2)}`
+    : grade === "Good" ? `Good strike · streak ${s.strikeStreak} · sale ×${strikeInfo.mult.toFixed(2)}`
+    : "Late strike — streak lost. Strike on the dive, not after it.");
+  say(s, `Hooked! A ${style.label.toLowerCase()} — ${style.hint}`, 3.8);
+  statusEl.textContent = `${grade} strike. Fish hooked: a ${style.label}. Keep tension in the green zone.`;
 }
 function endFight(kind) {
   const h = s.hooked;
   if (kind === "caught") {
     const quality = h.fightT > 0 ? clamp(h.zoneT / h.fightT, 0, 1) : 1;
-    const c = makeCatch(s, h.sp, quality);
+    const c = makeCatch(s, h.sp, quality, h.strike);
     s.lastCatch = c; recordCatch(s, c); checkQuests();
     s.phase = "caught"; splash(360, 36); sfx.catch(); sfx.splash(); s.flash = 0.7;
     statusEl.textContent = `Caught ${c.sp.name}, ${c.kg} kilograms, sold for ${c.coins} coins.`;
   } else {
     s.phase = "aim";
-    if (kind === "snap") { sfx.snap(); say(s, "💥 The line snapped! Ease off when it surges — or buy stronger line (B).", 4.4); }
-    if (kind === "slack") { sfx.splash(); say(s, "It shook free in the slack. Keep some tension on, always.", 4.2); }
-    if (kind === "missed") { say(s, "Too slow — it spat the hook. Strike the moment the bobber dives.", 4.2); }
+    const lostStreak = s.strikeStreak;
+    s.strikeStreak = 0; // a miss or a lost fish ends the streak, every time
+    const streakNote = lostStreak > 1 ? ` Streak of ${lostStreak} gone.` : "";
+    if (kind === "snap") { sfx.snap(); say(s, `💥 The line snapped! Ease off when it surges — or buy stronger line (B).${streakNote}`, 4.4); }
+    if (kind === "slack") { sfx.splash(); say(s, `It shook free in the slack. Keep some tension on, always.${streakNote}`, 4.2); }
+    if (kind === "missed") { say(s, `Too slow — it spat the hook. Strike the moment the bobber dives.${streakNote}`, 4.2); }
     statusEl.textContent = "The fish got away.";
   }
   s.hooked = null; s.lurePos = null; s.reelHeld = false;
@@ -140,11 +156,29 @@ function endFight(kind) {
 
 function updateFight(dt) {
   const h = s.hooked, [lo, hi] = tensionZone(s);
+  const style = fightStyleOf(h.sp);
   h.fightT += dt;
   h.surgeT -= dt;
-  if (h.surgeT <= 0 && h.surge <= 0) { h.surge = s.rng.range(0.9, 1.5); h.surgeT = s.rng.range(2.6, 4.6) / (0.7 + h.sp.strength * 0.4); splash(h.x, 20); sfx.splash(); }
-  if (h.surge > 0) h.surge -= dt;
-  const pull = h.sp.strength * (0.16 + 0.13 * Math.sin(s.t * 2.1 + h.pullPhase)) + (h.surge > 0 ? h.sp.strength * 0.42 : 0);
+  // Surge rhythm comes from the species' fight style: steady pullers surge
+  // long and often, dashers burst and rest, divers sound deep. The 0.75s
+  // before a surge is the telegraph — the fish shows its tell (hud + ring).
+  if (h.surgeT <= 0 && h.surge <= 0) {
+    h.surge = s.rng.range(style.surge[0], style.surge[1]);
+    h.surgeT = s.rng.range(style.rest[0], style.rest[1]) / (0.7 + h.sp.strength * 0.4);
+    splash(h.x, 20); sfx.splash();
+  }
+  if (h.surge > 0) {
+    h.surge -= dt;
+    if (h.surge <= 0 && h.sp.style === "dasher") h.restT = 1.7; // spent after the dash
+  }
+  h.restT = Math.max(0, (h.restT || 0) - dt);
+  h.resting = h.restT > 0;
+  h.warn = h.surge <= 0 && h.surgeT <= 0.75 && !h.resting;
+  const sway = h.sp.style === "steady" ? 0.05 : h.sp.style === "dasher" ? 0.13 : 0.08;
+  const basePull = h.sp.style === "steady" ? 0.21 : 0.15;
+  const depthGrip = h.sp.style === "diver" ? 0.72 + h.depth * 0.62 : 1;
+  const surgePull = h.surge > 0 ? h.sp.strength * 0.42 * style.pull * depthGrip : 0;
+  const pull = h.sp.strength * (basePull + sway * Math.sin(s.t * 2.1 + h.pullPhase)) * (h.resting ? 0.35 : 1) + surgePull;
   const rodSoft = 1 - s.gear.rod * 0.13;
   if (s.reelHeld) {
     s.tension += (0.34 * rodSoft + pull * 0.55) * dt;
@@ -157,8 +191,11 @@ function updateFight(dt) {
   const inZone = s.tension >= lo && s.tension <= hi;
   if (inZone) {
     h.zoneT += dt;
-    h.stamina -= dt * (7.5 + s.gear.reel * 1.6);
-    if (s.reelHeld) h.dist -= reelSpeed(s) * 38 * dt * (h.surge > 0 ? 0.25 : 1);
+    // A resting dasher tires fast and gives metres; a deep diver barely
+    // gives line until it is worked back up toward its home depth.
+    h.stamina -= dt * (7.5 + s.gear.reel * 1.6) * (h.resting ? 1.8 : 1);
+    const give = h.surge > 0 ? 0.25 : h.resting ? 1.65 : h.sp.style === "diver" ? clamp(1.25 - h.depth * 0.55, 0.55, 1.1) : 1;
+    if (s.reelHeld) h.dist -= reelSpeed(s) * 38 * dt * give;
   } else if (s.tension > hi) {
     h.quality -= dt * 0.05;
     if (s.reelHeld) h.dist -= reelSpeed(s) * 14 * dt;
@@ -173,10 +210,18 @@ function updateFight(dt) {
   h.dist = clamp(h.dist, 0, 30);
   const targetX = 300 + h.dist * 38;
   h.x += (targetX - h.x) * Math.min(1, dt * 3.2) + (h.surge > 0 ? 46 * dt : 0);
-  const jump = h.dist < 7 && Math.sin(s.t * 2.6 + h.pullPhase) > 0.86;
-  h.depth = clamp(h.depth + Math.sin(s.t * 1.8 + h.pullPhase) * 0.05 * dt * 4, 0.05, 0.96);
+  const jump = h.sp.style !== "diver" && h.dist < 7 && Math.sin(s.t * 2.6 + h.pullPhase) > 0.86;
+  if (h.sp.style === "diver") {
+    // Divers sound toward the floor on a surge and only drift back up when
+    // the line stays in the green — depth itself becomes the fight.
+    const target = h.surge > 0 ? 0.94 : h.sp.depth;
+    const rate = h.surge > 0 ? 0.34 : inZone ? 0.16 : 0.05;
+    h.depth = clamp(h.depth + clamp(target - h.depth, -rate * dt, rate * dt), 0.05, 0.97);
+  } else {
+    h.depth = clamp(h.depth + Math.sin(s.t * 1.8 + h.pullPhase) * 0.05 * dt * 4, 0.05, 0.96);
+  }
   h.y = jump ? WATER_Y - 26 - Math.sin(s.t * 9) * 12 : depthY(h.depth);
-  h.tilt = h.surge > 0 ? 0.22 : -0.12 + Math.sin(s.t * 3) * 0.08;
+  h.tilt = h.surge > 0 ? (h.sp.style === "diver" ? 0.42 : 0.22) : h.warn ? 0.3 : -0.12 + Math.sin(s.t * 3) * 0.08;
   if (jump && Math.random() < dt * 6) splash(h.x, 16);
   if (Math.random() < dt * 5) bubbles(h.x, h.y, 3);
   if (h.dist <= 1.1 || h.stamina <= 0) endFight("caught");
