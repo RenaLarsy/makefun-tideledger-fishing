@@ -84,5 +84,23 @@ export const FIGHT_STYLES = {
   },
 };
 
+// The Lantern Tournament: one day, one purse. Every coin a catch earns
+// fills the tournament bar; crossing a tier pays a bonus purse on the spot
+// and lights the next medal. It gives the whole day an arc — dawn casts
+// chase Bronze, lantern-night casts chase Gold — instead of open-ended coins.
+export const TOURNAMENT = [
+  { medal: "Bronze", goal: 250, bonus: 60 },
+  { medal: "Silver", goal: 600, bonus: 150 },
+  { medal: "Gold", goal: 1200, bonus: 350 },
+  { medal: "Lantern Champion", goal: 2200, bonus: 800 },
+];
+
+// Spot mastery: landing fish at a spot teaches its water. Each star raises
+// what fish caught there sell for, so rotating spots is a real decision:
+// stay and deepen a star, or move for a species that only feeds elsewhere.
+export const MASTERY = [
+  { catches: 2, mult: 1.05 }, { catches: 5, mult: 1.12 }, { catches: 9, mult: 1.22 },
+];
+
 export const RARITY_ORDER = { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4 };
 export const RARITY_COLOR = { Common: "#b8c4ce", Uncommon: "#7fd08a", Rare: "#6db3f2", Epic: "#c792ea", Legendary: "#ffd166" };

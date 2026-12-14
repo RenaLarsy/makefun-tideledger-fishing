@@ -1,6 +1,6 @@
 // Interface: top bar, spot tabs, power and tension meters, catch card,
 // the day ledger (log + species journal) and the tackle shop.
-import { W, H, spotOf, timeOf, weatherOf, lureOf, tensionZone, fightStyleOf, strikeMultiplier, BITE_WINDOW, PERFECT_WINDOW, GOOD_WINDOW } from "./state.js";
+import { W, H, spotOf, timeOf, weatherOf, lureOf, tensionZone, fightStyleOf, strikeMultiplier, tournamentOf, masteryOf, valueOnLine, BITE_WINDOW, PERFECT_WINDOW, GOOD_WINDOW } from "./state.js";
 import { SPOTS, SPECIES, LURES, UPGRADES, QUESTS, RARITY_COLOR, RARITY_ORDER } from "./species.js";
 import { drawFish } from "./fish-art.js";
 import { clamp } from "./random.js";
@@ -29,7 +29,8 @@ export function drawTopBar(ctx, s) {
     const x = 14 + i * 232, active = s.spot === i;
     ctx.beginPath(); ctx.roundRect(x, 76, 220, 44, 12);
     ctx.fillStyle = active ? "rgba(255,209,102,0.94)" : "rgba(10,26,40,0.72)"; ctx.fill();
-    text(ctx, `${i + 1}  ${sp.name}`, x + 110, 98, 18, active ? "#243447" : "#e8f2f8", "center", 800);
+    const stars = masteryOf(s, i).stars;
+    text(ctx, `${i + 1}  ${sp.name}${stars ? `  ${"★".repeat(stars)}` : ""}`, x + 110, 98, 18, active ? "#243447" : "#e8f2f8", "center", 800);
   });
   // strike-streak chip: what the next landed fish will sell for
   panel(ctx, 14, 126, 330, 36, 12);
@@ -37,6 +38,17 @@ export function drawTopBar(ctx, s) {
   text(ctx, s.strikeStreak > 0
     ? `🔥 Strike streak ${s.strikeStreak} · next sale ×${nextMult.toFixed(2)}`
     : "🎯 Strike fast on the dive to start a streak", 179, 144, 16, s.strikeStreak > 0 ? "#ffb37c" : "#cfe6f2", "center", 800);
+  // Lantern Tournament bar: the day's arc, always visible — earned coins
+  // fill it toward the next medal and its bonus purse.
+  const tour = tournamentOf(s);
+  panel(ctx, 356, 126, 488, 36, 12);
+  if (tour.tier) {
+    text(ctx, `🏆 ${tour.tier.medal}  🪙${s.earned}/${tour.tier.goal}  (+${tour.tier.bonus})`, 600, 139, 15.5, "#ffe9b0", "center", 800);
+    ctx.beginPath(); ctx.roundRect(376, 150, 448, 7, 4); ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill();
+    ctx.beginPath(); ctx.roundRect(376, 150, 448 * tour.frac, 7, 4); ctx.fillStyle = "#ffd166"; ctx.fill();
+  } else {
+    text(ctx, `🏆 LANTERN CHAMPION — 🪙${s.earned} earned today`, 600, 144, 16, "#ffd166", "center", 900);
+  }
   // lure chip + next quest
   panel(ctx, W - 424, 128, 410, 40, 12);
   text(ctx, `Lure: ${lureOf(s).name}  (Q to swap)`, W - 219, 148, 16, "#ffe9b0", "center");
@@ -53,7 +65,14 @@ export function drawTopBar(ctx, s) {
     text(ctx, s.message, W / 2, H - 48, 19, "#fff6dd", "center", 700);
     ctx.globalAlpha = 1;
   }
-  if (s.toastT > 0) {
+  if (s.encounterT > 0 && s.encounter) {
+    // Legendary encounter banner: rarity, name and what is on the line.
+    ctx.globalAlpha = clamp(s.encounterT, 0, 1);
+    panel(ctx, W / 2 - 330, 172, 660, 58, 16);
+    text(ctx, `✦ ${s.encounter.rarity.toUpperCase()} ENCOUNTER — ${s.encounter.name} ✦`, W / 2, 193, 21, RARITY_COLOR[s.encounter.rarity], "center", 900);
+    text(ctx, `On the line: ≈ 🪙 ${valueOnLine(s, s.hooked)}  ·  land it for the tournament`, W / 2, 216, 15.5, "#ffe9b0", "center", 700);
+    ctx.globalAlpha = 1;
+  } else if (s.toastT > 0) {
     ctx.globalAlpha = clamp(s.toastT, 0, 1);
     panel(ctx, W / 2 - 270, 180, 540, 46, 14);
     text(ctx, s.toast, W / 2, 203, 18, "#ffd166", "center", 800);
@@ -86,7 +105,7 @@ export function drawTensionMeter(ctx, s) {
     : "Perfect tension — keep it there!";
   text(ctx, `${h.sp.name} · ${label}`, W / 2, y - 62, 19, h.surge > 0 || h.warn ? "#ff9d8a" : h.resting ? "#a8e6a1" : "#ffe9b0", "center", 800);
   const strikeNote = h.strike ? ` · ${h.strike.grade} strike ×${h.strike.mult.toFixed(2)}` : "";
-  text(ctx, `${style.icon} ${style.label} — ${style.hint}${strikeNote}`, W / 2, y - 36, 15, "#cfe6f2", "center", 700);
+  text(ctx, `${style.icon} ${style.label}${strikeNote} · on the line ≈ 🪙 ${valueOnLine(s, h)}`, W / 2, y - 36, 15.5, "#cfe6f2", "center", 700);
   ctx.beginPath(); ctx.roundRect(x, y, w, 30, 15); ctx.fillStyle = "rgba(255,255,255,0.15)"; ctx.fill();
   ctx.beginPath(); ctx.roundRect(x + w * lo, y, w * (hi - lo), 30, 8); ctx.fillStyle = "rgba(110,220,140,0.85)"; ctx.fill();
   ctx.beginPath(); ctx.roundRect(x + w * 0.9, y, w * 0.1, 30, 8); ctx.fillStyle = "rgba(228,87,46,0.9)"; ctx.fill();
@@ -169,8 +188,8 @@ export function drawTitle(ctx, s) {
 
 export function drawHelp(ctx, s) {
   ctx.fillStyle = "rgba(6,18,32,0.55)"; ctx.fillRect(0, 0, W, H);
-  panel(ctx, W / 2 - 430, 92, 860, 536, 22);
-  text(ctx, "How to fish Glasswater Bay", W / 2, 140, 32, "#ffd166", "center", 900);
+  panel(ctx, W / 2 - 430, 80, 860, 560, 22);
+  text(ctx, "How to fish Glasswater Bay", W / 2, 126, 32, "#ffd166", "center", 900);
   const rows = [
     ["Cast", "Hold SPACE / mouse / touch, release in the gold band. Too weak plops short; full power overshoots into snags."],
     ["Depth", "While waiting, W/S, ↑/↓ or mouse Y moves the lure. Watch cruising fish: their depth is the hint."],
@@ -181,19 +200,21 @@ export function drawHelp(ctx, s) {
     ["Surges", "Every surge is telegraphed ¾s ahead — read the tell, ease off, or the line snaps. Slack shakes it free."],
     ["Spots", "1 Lantern Dock (shallows) · 2 Reed Maze (mid) · 3 Deep Channel (heavy fish, deep lure)."],
     ["Day", "Each cast moves time on: dawn → morning → noon → dusk → lantern night. Weather rolls in too."],
+    ["Tournament", "Every coin earned fills the Lantern Tournament bar: Bronze 250, Silver 600, Gold 1200 — each pays a purse."],
+    ["Mastery", "Landing fish at a spot earns mastery stars there (+5/12/22% sale). Epic/Legendary hookups are encounters."],
     ["Ledger/Shop", "J: catch log + species journal. B: rods, reels, line, lures. Q swaps lure. P pause, M mute."],
   ];
   rows.forEach(([k, v], i) => {
-    text(ctx, k, W / 2 - 390, 188 + i * 43, 18.5, "#ffd166", "left", 800);
-    text(ctx, v, W / 2 - 252, 188 + i * 43, 16.5, "#f4ecd8");
+    text(ctx, k, W / 2 - 390, 172 + i * 37, 18.5, "#ffd166", "left", 800);
+    text(ctx, v, W / 2 - 252, 172 + i * 37, 16.5, "#f4ecd8");
   });
-  text(ctx, "Press H or SPACE to return to the water", W / 2, 606, 19, "#9fc3d8", "center");
+  text(ctx, "Press H or SPACE to return to the water", W / 2, 612, 19, "#9fc3d8", "center");
 }
 
 export function drawCatchCard(ctx, s) {
   const c = s.lastCatch; if (!c) return;
   ctx.fillStyle = "rgba(6,18,32,0.38)"; ctx.fillRect(0, 0, W, H);
-  panel(ctx, W / 2 - 360, 120, 720, 440, 24);
+  panel(ctx, W / 2 - 360, 104, 720, 512, 24);
   text(ctx, c.isRecord ? "✦ NEW RECORD ✦" : "CAUGHT!", W / 2, 168, 30, "#ffd166", "center", 900);
   // water window with the fish, big
   ctx.save();
@@ -206,12 +227,16 @@ export function drawCatchCard(ctx, s) {
   ctx.restore();
   text(ctx, c.sp.name, W / 2, 424, 36, RARITY_COLOR[c.sp.rarity], "center", 900);
   text(ctx, `${c.sp.rarity} · ${c.kg.toFixed(2)} kg · ${c.spot} at ${c.time.toLowerCase()}`, W / 2, 462, 20, "#cfe6f2", "center");
-  const bonusBits = [
-    c.clean > 1 ? `clean fight ×${c.clean}` : null,
-    c.strikeGrade ? `${c.strikeGrade} strike${c.streak > 1 ? `, streak ${c.streak}` : ""} ×${c.strikeMult.toFixed(2)}` : null,
-  ].filter(Boolean).join(" · ");
-  text(ctx, `Sold for 🪙 ${c.coins}${bonusBits ? `  (${bonusBits})` : ""}   ·   Day total: ${s.catches} fish, 🪙 ${s.earned} earned`, W / 2, 498, 18.5, "#ffe9b0", "center", 700);
-  text(ctx, "SPACE / click to cast again · J ledger · B shop", W / 2, 536, 17, "#9fc3d8", "center");
+  // Valuation breakdown: every multiplier that built the price, priced.
+  const rows = c.breakdown && c.breakdown.length ? c.breakdown : [[`${c.kg.toFixed(2)} kg`, c.coins]];
+  rows.forEach(([label, amt], i) => {
+    const y = 490 + i * 24;
+    text(ctx, label, W / 2 - 250, y, 16, "#cfe6f2", "left", 600);
+    text(ctx, `${i === 0 ? "" : "+"}🪙 ${amt}`, W / 2 + 250, y, 16, "#ffd166", "right", 800);
+  });
+  const totalY = 490 + rows.length * 24 + 6;
+  text(ctx, `Sold for 🪙 ${c.coins}   ·   Day: ${s.catches} fish, 🪙 ${s.earned} earned`, W / 2, totalY, 19, "#ffe9b0", "center", 800);
+  text(ctx, "SPACE / click to cast again · J ledger · B shop", W / 2, totalY + 30, 16, "#9fc3d8", "center");
 }
 
 export function drawLedger(ctx, s) {
@@ -243,7 +268,12 @@ export function drawLedger(ctx, s) {
   });
   // quests row
   const done = QUESTS.filter((q) => s.questsDone.has(q.id)).length;
-  text(ctx, `Quests complete: ${done}/${QUESTS.length}   ·   Press J / SPACE to return`, W / 2, H - 96, 17, "#9fc3d8", "center");
+  const tour = tournamentOf(s);
+  const masteryLine = SPOTS.map((sp, i) => `${sp.name} ${"★".repeat(masteryOf(s, i).stars) || "—"}`).join("  ·  ");
+  text(ctx, tour.tier
+    ? `🏆 Lantern Tournament: 🪙${s.earned}/${tour.tier.goal} to ${tour.tier.medal} (+${tour.tier.bonus})   ·   Mastery: ${masteryLine}`
+    : `🏆 LANTERN CHAMPION 🪙${s.earned}   ·   Mastery: ${masteryLine}`, W / 2, H - 118, 16.5, "#ffe9b0", "center", 700);
+  text(ctx, `Quests complete: ${done}/${QUESTS.length}   ·   Press J / SPACE to return`, W / 2, H - 92, 17, "#9fc3d8", "center");
 }
 
 export function drawShop(ctx, s) {

@@ -75,6 +75,20 @@ function water(ctx, s) {
     ctx.beginPath(); ctx.moveTo(x, WATER_Y); ctx.lineTo(x + 46, WATER_Y); ctx.lineTo(x + 150, H); ctx.lineTo(x + 40, H); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+  // drifting plankton motes + rising bubble columns: the water is inhabited
+  // even between fish, and the columns mark the deep spots at a glance.
+  ctx.fillStyle = "rgba(220,245,255,0.5)";
+  for (let i = 0; i < 70; i++) {
+    const x = ((i * 179 + s.t * (6 + (i % 5) * 3)) % W), y = WATER_Y + 24 + ((i * 83) % 330) + Math.sin(s.t + i) * 5;
+    ctx.globalAlpha = 0.18 + 0.3 * Math.abs(Math.sin(s.t * 0.8 + i * 2.1));
+    ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3) * 0.7, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "rgba(210,240,255,0.55)"; ctx.lineWidth = 1.3;
+  for (const bx of [520, 880, 1140]) for (let i = 0; i < 6; i++) {
+    const y = H - 30 - ((s.t * 34 + i * 58 + bx) % 330);
+    ctx.beginPath(); ctx.arc(bx + Math.sin(s.t * 2 + i * 2.4) * 7, y, 2 + (i % 3), 0, 7); ctx.stroke();
+  }
   // surface wave line
   ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 2.5; ctx.beginPath();
   for (let x = 0; x <= W; x += 14) {
@@ -290,7 +304,16 @@ export function drawScene(ctx, s) {
   }
   if (s.hooked) {
     const h = s.hooked;
-    drawFish(ctx, h.sp, h.x, h.y, h.size, h.dir, s.t, { thrash: true, tilt: h.tilt, openMouth: true, glow: h.surge > 0 ? "rgba(255,120,90,0.8)" : null });
+    if (h.sp.rarity === "Legendary" || h.sp.rarity === "Epic") {
+      // Encounter aura: slow gold rings breathing out from a rare fish, so
+      // the moment reads as an event before any text is parsed.
+      for (let i = 0; i < 3; i++) {
+        const ph = (s.t * 0.45 + i / 3) % 1;
+        ctx.strokeStyle = `rgba(255,209,102,${0.55 * (1 - ph)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(h.x, h.y, h.size * (0.45 + ph * 0.75), h.size * (0.26 + ph * 0.42), 0, 0, 7); ctx.stroke();
+      }
+    }
+    drawFish(ctx, h.sp, h.x, h.y, h.size, h.dir, s.t, { thrash: true, tilt: h.tilt, openMouth: true, glow: h.surge > 0 ? "rgba(255,120,90,0.8)" : h.sp.rarity === "Legendary" ? "rgba(255,209,102,0.95)" : null });
     if (h.warn || h.resting) {
       // Telegraph ring + style icon above the fish, ¾s before the surge:
       // the tell is in the water where the eye already is, not only in text.

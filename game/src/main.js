@@ -2,7 +2,7 @@
 // Cast with timing, sink to the depth fish are feeding at, strike the bite,
 // then read the tension: hold to reel, release through surges, land the fish.
 import { W, H, WATER_Y, createState, spawnAmbient, rollSpecies, makeCatch, recordCatch, say, toast, tensionZone, reelSpeed, castReach, spotOf, timeOf, weatherOf, fightStyleOf, gradeStrike, strikeMultiplier, BITE_WINDOW } from "./state.js";
-import { SPECIES, LURES, UPGRADES, QUESTS, RARITY_ORDER } from "./species.js";
+import { SPECIES, LURES, UPGRADES, QUESTS, RARITY_ORDER, TOURNAMENT } from "./species.js";
 import { drawScene, depthY } from "./render.js";
 import { drawTopBar, drawPowerMeter, drawTensionMeter, drawBitePrompt, drawDepthGauge, drawTitle, drawHelp, drawCatchCard, drawLedger, drawShop } from "./hud.js";
 import { sfx, setMuted, isMuted } from "./audio.js";
@@ -42,6 +42,16 @@ function bubbles(x, y, n = 10) {
   });
 }
 
+// Crossing a tournament tier pays its bonus purse immediately and lights
+// the next medal on the bar.
+function checkTournament() {
+  while (s.tournamentTier < TOURNAMENT.length && s.earned >= TOURNAMENT[s.tournamentTier].goal) {
+    const tier = TOURNAMENT[s.tournamentTier];
+    s.coins += tier.bonus; s.tournamentTier++;
+    toast(s, `🏆 ${tier.medal} medal! Tournament purse +🪙 ${tier.bonus}`);
+    sfx.quest(); s.flash = 0.9;
+  }
+}
 function checkQuests() {
   const progress = {
     catches: s.catches, heaviest: s.heaviest, rare: s.rareCaught,
@@ -123,6 +133,10 @@ function strike() {
     strike: strikeInfo, warn: false, restT: 0, resting: false,
   };
   s.phase = "fight"; s.tension = 0.42; s.slackT = 0; s.strainT = 0;
+  // Epic and Legendary hookups are encounters: a banner names the fish and
+  // the coins riding on the line for the first seconds of the fight.
+  if (RARITY_ORDER[sp.rarity] >= 3) { s.encounter = sp; s.encounterT = 6; }
+  else { s.encounter = null; s.encounterT = 0; }
   splash(s.lurePos.x, 30); bubbles(s.lurePos.x, depthY(s.lureDepth), 14);
   if (grade === "Perfect") { sfx.perfect(); s.flash = 0.85; } else { sfx.hook(); s.flash = 0.5; }
   s.shake = 7;
@@ -137,7 +151,7 @@ function endFight(kind) {
   if (kind === "caught") {
     const quality = h.fightT > 0 ? clamp(h.zoneT / h.fightT, 0, 1) : 1;
     const c = makeCatch(s, h.sp, quality, h.strike);
-    s.lastCatch = c; recordCatch(s, c); checkQuests();
+    s.lastCatch = c; recordCatch(s, c); checkQuests(); checkTournament();
     s.phase = "caught"; splash(360, 36); sfx.catch(); sfx.splash(); s.flash = 0.7;
     statusEl.textContent = `Caught ${c.sp.name}, ${c.kg} kilograms, sold for ${c.coins} coins.`;
   } else {
@@ -231,6 +245,7 @@ function update(dt) {
   s.t += dt;
   s.messageT = Math.max(0, s.messageT - dt);
   s.toastT = Math.max(0, s.toastT - dt);
+  s.encounterT = Math.max(0, s.encounterT - dt);
   s.shake = Math.max(0, s.shake - dt * 26);
   s.flash = Math.max(0, s.flash - dt * 1.8);
   for (const b of s.birds) { b.x += b.vx * dt; b.y += Math.sin(s.t * 2 + b.wob) * 9 * dt; }

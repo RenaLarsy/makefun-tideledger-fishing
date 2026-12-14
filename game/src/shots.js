@@ -25,6 +25,9 @@ function seedDay(s) {
   }
   s.coins = 186; s.score = 486; s.questsDone.add("first"); s.questsDone.add("five");
   s.strikeStreak = 3; s.bestStreak = 3;
+  // Tournament arc mid-day: Bronze banked, Silver (600) in reach, and spot
+  // mastery stars earned at the dock and reeds show on the tabs.
+  s.earned = 512; s.tournamentTier = 1; s.spotCatches = [3, 4, 1];
 }
 
 function hook(s, id, x, depth, tension, surge) {
@@ -43,6 +46,18 @@ function hook(s, id, x, depth, tension, surge) {
 export function applyShot(s, name) {
   seedDay(s);
   if (name === "cover") {
+    // The legendary encounter: lantern night, bay mist, the Pale Leviathan
+    // on the line in the Deep Channel — tension in the green, its dive tell
+    // showing, the tournament bar and the coins on the line all readable
+    // in one frame.
+    s.spot = 2; s.timeIdx = 4; s.weatherIdx = 3; s.lure = 3; s.luresOwned.add(3);
+    s.gear = { rod: 1, reel: 1, line: 1 };
+    spawnAmbient(s); hook(s, "levi", 905, 0.5, 0.58, 0);
+    s.hooked.size = 238; s.hooked.tilt = 0.3;
+    s.strikeStreak = 4; s.bestStreak = 4;
+    s.encounter = byId("levi"); s.encounterT = 9;
+    s.toast = ""; s.toastT = 0; s.message = ""; s.messageT = 0;
+  } else if (name === "fight") {
     // The dive itself: bobber pulled under at dusk, an Ember Koi lunging at
     // the lure, and the strike needle still inside the Perfect window.
     s.spot = 0; s.timeIdx = 3; s.weatherIdx = 1; s.lure = 2; s.luresOwned.add(2);
@@ -50,15 +65,6 @@ export function applyShot(s, name) {
     s.phase = "bite"; s.biteFish = byId("koi"); s.biteT = 0.72;
     s.lureDepth = 0.34; s.lurePos = { x: 806, y: depthY(0.34) };
     s.ripples.push({ x: 806, age: 0.25, life: 1.4 }, { x: 806, age: 0.7, life: 1.4 });
-    s.message = ""; s.messageT = 0;
-  } else if (name === "fight") {
-    // Deep Channel at noon: a steady puller showing its tell ¾s before the
-    // long surge, Perfect-strike multiplier riding on the sale.
-    s.spot = 2; s.timeIdx = 2; s.weatherIdx = 0; s.lure = 3; s.luresOwned.add(3);
-    s.gear = { rod: 1, reel: 1, line: 1 };
-    spawnAmbient(s); hook(s, "sturgeon", 880, 0.42, 0.64, 0);
-    s.strikeStreak = 4; s.bestStreak = 4;
-    s.toast = "✦ PERFECT STRIKE! Streak 4 · sale ×1.52"; s.toastT = 9;
     s.message = ""; s.messageT = 0;
   } else if (name === "ledger") {
     s.spot = 1; s.timeIdx = 1; s.weatherIdx = 2;

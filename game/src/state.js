@@ -1,6 +1,6 @@
 // Game state for one day on Glasswater Bay, plus the rules that read it:
 // which fish are awake, what a catch is worth, and how gear changes the fight.
-import { SPOTS, TIMES, WEATHERS, SPECIES, LURES, RARITY_ORDER, FIGHT_STYLES } from "./species.js";
+import { SPOTS, TIMES, WEATHERS, SPECIES, LURES, RARITY_ORDER, FIGHT_STYLES, TOURNAMENT, MASTERY } from "./species.js";
 import { makeRng, clamp } from "./random.js";
 
 export const W = 1280, H = 720, WATER_Y = 300;
@@ -25,6 +25,8 @@ export function createState(seed) {
     // Strike streak: consecutive Perfect/Good strikes that ended in a landed
     // fish. It raises what each catch sells for; a miss or a lost fish ends it.
     strikeStreak: 0, bestStreak: 0, lastStrike: null,
+    // Lantern Tournament arc + spot mastery + legendary encounter banner.
+    tournamentTier: 0, spotCatches: [0, 0, 0], encounter: null, encounterT: 0,
   };
 }
 
@@ -58,6 +60,30 @@ export function gradeStrike(reactionSeconds) {
 export function strikeMultiplier(streak, grade) {
   const base = 1 + Math.min(streak, 8) * 0.08;
   return +(base * (grade === "Perfect" ? 1.15 : 1)).toFixed(2);
+}
+
+// Tournament progress: current tier, next medal, and how full the bar is.
+export function tournamentOf(s) {
+  const tier = TOURNAMENT[s.tournamentTier] || null;
+  const prevGoal = s.tournamentTier > 0 ? TOURNAMENT[s.tournamentTier - 1].goal : 0;
+  const frac = tier ? clamp((s.earned - prevGoal) / (tier.goal - prevGoal), 0, 1) : 1;
+  return { tier, frac, prevGoal };
+}
+// Mastery stars (0-3) and the sale multiplier they grant at one spot.
+export function masteryOf(s, spotIdx = s.spot) {
+  const n = s.spotCatches[spotIdx] || 0;
+  let stars = 0, mult = 1;
+  for (const m of MASTERY) if (n >= m.catches) { stars++; mult = m.mult; }
+  return { stars, mult, catches: n };
+}
+// What the fish on the line is worth if landed now: mid-weight value with
+// the strike multiplier and spot mastery already riding on it. Shown during
+// the fight so a surge threatens a number, not just a fish.
+export function valueOnLine(s, h) {
+  if (!h) return 0;
+  const midKg = (h.sp.kg[0] + h.sp.kg[1]) / 2;
+  const strikeMult = h.strike ? h.strike.mult : 1;
+  return Math.round(midKg * h.sp.value * strikeMult * masteryOf(s).mult);
 }
 
 // Which species are feeding here, now, at this lure depth — and how keenly.
@@ -94,11 +120,22 @@ export function makeCatch(s, sp, fightQuality, strike = null) {
   const kg = +(sp.kg[0] + skew * (sp.kg[1] - sp.kg[0])).toFixed(2);
   const clean = fightQuality > 0.85 ? 1.5 : fightQuality > 0.6 ? 1.2 : 1;
   const strikeMult = strike ? strike.mult : 1;
-  const coins = Math.max(2, Math.round(kg * sp.value * clean * strikeMult));
+  const mastery = masteryOf(s);
+  const base = Math.round(kg * sp.value);
+  const coins = Math.max(2, Math.round(kg * sp.value * clean * strikeMult * mastery.mult));
   const isRecord = !s.journal[sp.id] || kg > s.journal[sp.id].best;
+  // Valuation breakdown, shown line by line on the catch card: the player
+  // sees exactly what the clean fight, the strike and spot mastery added.
+  const breakdown = [
+    [`${kg.toFixed(2)} kg × 🪙${sp.value}/kg`, base],
+    clean > 1 ? [`Clean fight ×${clean}`, Math.round(base * (clean - 1))] : null,
+    strikeMult > 1 ? [`${strike.grade} strike${strike.streak > 1 ? `, streak ${strike.streak}` : ""} ×${strikeMult.toFixed(2)}`, Math.round(base * clean * (strikeMult - 1))] : null,
+    mastery.mult > 1 ? [`${spotOf(s).name} mastery ${"★".repeat(mastery.stars)} ×${mastery.mult.toFixed(2)}`, Math.round(base * clean * strikeMult * (mastery.mult - 1))] : null,
+  ].filter(Boolean);
   return {
     sp, kg, coins, clean, isRecord, spot: spotOf(s).name, time: timeOf(s).name,
     strikeGrade: strike ? strike.grade : null, strikeMult, streak: strike ? strike.streak : 0,
+    masteryStars: mastery.stars, breakdown,
   };
 }
 
@@ -107,7 +144,7 @@ export function recordCatch(s, c) {
   s.score += Math.round(c.coins * (1 + RARITY_ORDER[c.sp.rarity] * 0.5));
   s.heaviest = Math.max(s.heaviest, c.kg);
   if (RARITY_ORDER[c.sp.rarity] >= 2) s.rareCaught++;
-  s.spotsCaught.add(s.spot);
+  s.spotsCaught.add(s.spot); s.spotCatches[s.spot]++;
   const j = s.journal[c.sp.id] || { count: 0, best: 0 };
   j.count++; j.best = Math.max(j.best, c.kg); s.journal[c.sp.id] = j;
   s.log.unshift(c);
@@ -122,7 +159,7 @@ export function spawnAmbient(s) {
   for (const p of pool) if (!seen.has(p.sp.id)) { seen.add(p.sp.id); kinds.push(p.sp); }
   const fallback = SPECIES.filter((sp) => sp.spots.includes(spotOf(s).id));
   const list = kinds.length ? kinds : fallback;
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 15; i++) {
     const sp = list[i % list.length];
     s.fish.push({
       sp, x: s.rng.range(330, 1220), depth: clamp(sp.depth + s.rng.range(-0.12, 0.12), 0.06, 0.97),
