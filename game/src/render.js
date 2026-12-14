@@ -1,6 +1,6 @@
 // Scene rendering: sky, water, dock, angler, rod and line, fish and weather.
 // The bay changes with spot, time of day and weather, so where and when you fish reads at a glance.
-import { W, H, WATER_Y, spotOf, timeOf, weatherOf, depthY, fightStyleOf } from "./state.js";
+import { W, H, WATER_Y, spotOf, timeOf, weatherOf, tideOf, depthY, fightStyleOf } from "./state.js";
 import { drawFish } from "./fish-art.js";
 import { clamp, lerp } from "./random.js";
 
@@ -55,16 +55,26 @@ function sky(ctx, s) {
 
 function water(ctx, s) {
   const time = timeOf(s), spot = spotOf(s);
+  // The tide moves the waterline itself: high water climbs the dock posts,
+  // low water drops away and leaves a wet shore band showing.
+  const surfaceY = WATER_Y + tideOf(s).waterOffset;
+  s.surfaceY = surfaceY;
   const deep = ["#1d6f8e", "#175e63", "#0e3550"][spot.hue];
   const shallow = ["#57b8c9", "#4fae9b", "#2c6e8f"][spot.hue];
-  const g = ctx.createLinearGradient(0, WATER_Y, 0, H);
+  if (tideOf(s).waterOffset > 0) {
+    ctx.fillStyle = "rgba(196,170,120,0.85)";
+    ctx.fillRect(0, WATER_Y - 4, W, tideOf(s).waterOffset + 4);
+    ctx.fillStyle = "rgba(120,96,64,0.55)";
+    ctx.fillRect(0, surfaceY - 5, W, 5);
+  }
+  const g = ctx.createLinearGradient(0, surfaceY, 0, H);
   g.addColorStop(0, shallow); g.addColorStop(0.35, deep); g.addColorStop(1, "#08263d");
-  ctx.fillStyle = g; ctx.fillRect(0, WATER_Y, W, H - WATER_Y);
+  ctx.fillStyle = g; ctx.fillRect(0, surfaceY, W, H - surfaceY);
   // sun glitter path
   const sunX = 180 + time.sun * 920;
   ctx.fillStyle = time.id === "night" ? "rgba(220,230,255,0.16)" : "rgba(255,230,170,0.28)";
   for (let i = 0; i < 46; i++) {
-    const y = WATER_Y + 8 + i * 9, spread = 26 + i * 5.2;
+    const y = surfaceY + 8 + i * 9, spread = 26 + i * 5.2;
     const x = sunX + Math.sin(i * 7.3 + s.t * 1.7) * spread * 0.55;
     ctx.fillRect(x - spread * 0.28, y, spread * 0.56, 2.4);
   }
@@ -72,14 +82,14 @@ function water(ctx, s) {
   ctx.save(); ctx.globalAlpha = 0.1 * time.light; ctx.fillStyle = "#dff6ff";
   for (let i = 0; i < 5; i++) {
     const x = 420 + i * 190 + Math.sin(s.t * 0.4 + i) * 22;
-    ctx.beginPath(); ctx.moveTo(x, WATER_Y); ctx.lineTo(x + 46, WATER_Y); ctx.lineTo(x + 150, H); ctx.lineTo(x + 40, H); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x, surfaceY); ctx.lineTo(x + 46, surfaceY); ctx.lineTo(x + 150, H); ctx.lineTo(x + 40, H); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
   // drifting plankton motes + rising bubble columns: the water is inhabited
   // even between fish, and the columns mark the deep spots at a glance.
   ctx.fillStyle = "rgba(220,245,255,0.5)";
   for (let i = 0; i < 70; i++) {
-    const x = ((i * 179 + s.t * (6 + (i % 5) * 3)) % W), y = WATER_Y + 24 + ((i * 83) % 330) + Math.sin(s.t + i) * 5;
+    const x = ((i * 179 + s.t * (6 + (i % 5) * 3)) % W), y = surfaceY + 24 + ((i * 83) % 330) + Math.sin(s.t + i) * 5;
     ctx.globalAlpha = 0.18 + 0.3 * Math.abs(Math.sin(s.t * 0.8 + i * 2.1));
     ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3) * 0.7, 0, 7); ctx.fill();
   }
@@ -92,7 +102,7 @@ function water(ctx, s) {
   // surface wave line
   ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 2.5; ctx.beginPath();
   for (let x = 0; x <= W; x += 14) {
-    const y = WATER_Y + Math.sin(x * 0.028 + s.t * 2.2) * 3 + Math.sin(x * 0.009 - s.t) * 2;
+    const y = surfaceY + Math.sin(x * 0.028 + s.t * 2.2) * 3 + Math.sin(x * 0.009 - s.t) * 2;
     x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
   }
   ctx.stroke();
@@ -117,17 +127,17 @@ function water(ctx, s) {
     for (let i = 0; i < 26; i++) {
       const x = 560 + i * 27 + ((i * 41) % 17), sway = Math.sin(s.t * 1.6 + i) * 7, hh = 120 + (i % 5) * 26;
       ctx.strokeStyle = i % 3 ? "#3f7d4e" : "#5da463"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x, WATER_Y + 26); ctx.quadraticCurveTo(x + sway * 0.5, WATER_Y - hh * 0.5, x + sway, WATER_Y - hh); ctx.stroke();
-      if (i % 4 === 0) { ctx.fillStyle = "#7a4a2b"; ctx.beginPath(); ctx.ellipse(x + sway, WATER_Y - hh - 8, 5, 15, sway * 0.02, 0, 7); ctx.fill(); }
+      ctx.beginPath(); ctx.moveTo(x, surfaceY + 26); ctx.quadraticCurveTo(x + sway * 0.5, surfaceY - hh * 0.5, x + sway, surfaceY - hh); ctx.stroke();
+      if (i % 4 === 0) { ctx.fillStyle = "#7a4a2b"; ctx.beginPath(); ctx.ellipse(x + sway, surfaceY - hh - 8, 5, 15, sway * 0.02, 0, 7); ctx.fill(); }
     }
   }
   if (spot.id === "channel") {
     for (const bx of [760, 1060]) { // channel buoys
       const bob = Math.sin(s.t * 2 + bx) * 4;
-      ctx.fillStyle = "#d9534f"; ctx.beginPath(); ctx.moveTo(bx - 15, WATER_Y + 4 + bob); ctx.lineTo(bx + 15, WATER_Y + 4 + bob); ctx.lineTo(bx, WATER_Y - 34 + bob); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.fillRect(bx - 8, WATER_Y - 16 + bob, 16, 6);
+      ctx.fillStyle = "#d9534f"; ctx.beginPath(); ctx.moveTo(bx - 15, surfaceY + 4 + bob); ctx.lineTo(bx + 15, surfaceY + 4 + bob); ctx.lineTo(bx, surfaceY - 34 + bob); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.fillRect(bx - 8, surfaceY - 16 + bob, 16, 6);
       const blink = (Math.sin(s.t * 3.4 + bx) > 0.55);
-      if (blink) { ctx.fillStyle = "rgba(255,90,80,0.9)"; ctx.beginPath(); ctx.arc(bx, WATER_Y - 38 + bob, 5, 0, 7); ctx.fill(); }
+      if (blink) { ctx.fillStyle = "rgba(255,90,80,0.9)"; ctx.beginPath(); ctx.arc(bx, surfaceY - 38 + bob, 5, 0, 7); ctx.fill(); }
     }
   }
 }
@@ -142,6 +152,15 @@ function dockAndAngler(ctx, s) {
     ctx.fillRect(8 + i * 38, WATER_Y - 22, 35, 15);
   }
   ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(8, WATER_Y - 9, 342, 4);
+  // Tide gauge nailed to the end post: four marks, Low to High, with the
+  // current waterline lit — the cycle is visible in the scene, not just HUD.
+  ctx.fillStyle = "rgba(244,236,216,0.9)"; ctx.fillRect(300, WATER_Y - 34, 9, 64);
+  for (let i = 0; i < 4; i++) {
+    const my = WATER_Y - 26 + i * 14;
+    ctx.fillStyle = "#31435c"; ctx.fillRect(301, my, i % 2 ? 4 : 7, 2);
+  }
+  ctx.fillStyle = "#ffd166";
+  ctx.fillRect(298, WATER_Y + tideOf(s).waterOffset - 2, 13, 4);
   // lantern posts with warm glow
   for (const x of [52, 318]) {
     ctx.fillStyle = "#4a3527"; ctx.fillRect(x, WATER_Y - 118, 7, 98);
@@ -215,19 +234,20 @@ function lineAndLure(ctx, s, tip) {
     const diving = s.phase === "bite";
     // On the bite the bobber is pulled under: half-sunk, ringed with splash
     // ripples, so the dive reads in a single still frame.
-    const bx = target.x, by = WATER_Y + Math.sin(s.t * 3) * 2.5 + (diving ? 13 + Math.sin(s.t * 30) * 3 : 0);
+    const surfaceY = s.surfaceY ?? WATER_Y;
+    const bx = target.x, by = surfaceY + Math.sin(s.t * 3) * 2.5 + (diving ? 13 + Math.sin(s.t * 30) * 3 : 0);
     ctx.strokeStyle = "rgba(240,248,255,0.55)"; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(target.x, target.y); ctx.stroke();
     if (diving) {
       for (let i = 0; i < 3; i++) {
         const rr = 16 + i * 17 + Math.sin(s.t * 9 + i * 2) * 3;
         ctx.strokeStyle = `rgba(255,255,255,${0.75 - i * 0.2})`; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.ellipse(bx, WATER_Y + 3, rr, rr * 0.22, 0, 0, 7); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(bx, surfaceY + 3, rr, rr * 0.22, 0, 0, 7); ctx.stroke();
       }
       ctx.fillStyle = "rgba(230,248,255,0.95)";
       for (let i = 0; i < 9; i++) {
         const a = -Math.PI / 2 + (i - 4) * 0.32, d = 20 + ((i * 13) % 17);
-        ctx.beginPath(); ctx.arc(bx + Math.cos(a) * d, WATER_Y - 4 + Math.sin(a) * d * 0.8, 2.6, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(bx + Math.cos(a) * d, surfaceY - 4 + Math.sin(a) * d * 0.8, 2.6, 0, 7); ctx.fill();
       }
     }
     ctx.fillStyle = "#e4572e"; ctx.beginPath(); ctx.arc(bx, by - 3, 8, Math.PI, 7); ctx.fill();
@@ -271,7 +291,7 @@ function weatherFx(ctx, s) {
   // ripples + particles
   for (const r of s.ripples) {
     ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - r.age / r.life)})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(r.x, WATER_Y + 3, 8 + r.age * 66, 3 + r.age * 13, 0, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(r.x, (s.surfaceY ?? WATER_Y) + 3, 8 + r.age * 66, 3 + r.age * 13, 0, 0, 7); ctx.stroke();
   }
   for (const p of s.particles) {
     ctx.fillStyle = p.color; ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);

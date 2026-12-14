@@ -1,6 +1,6 @@
 // Game state for one day on Glasswater Bay, plus the rules that read it:
 // which fish are awake, what a catch is worth, and how gear changes the fight.
-import { SPOTS, TIMES, WEATHERS, SPECIES, LURES, RARITY_ORDER, FIGHT_STYLES, TOURNAMENT, MASTERY } from "./species.js";
+import { SPOTS, TIMES, TIDES, WEATHERS, SPECIES, LURES, RARITY_ORDER, FIGHT_STYLES, TOURNAMENT, MASTERY } from "./species.js";
 import { makeRng, clamp } from "./random.js";
 
 export const W = 1280, H = 720, WATER_Y = 300;
@@ -11,7 +11,7 @@ export function createState(seed) {
   return {
     seed, rng, t: 0, phase: "title", // title|aim|charge|flight|sink|wait|bite|fight|caught|ledger|shop|help
     prevPhase: "aim", paused: false,
-    spot: 0, timeIdx: 0, weatherIdx: 0, casts: 0, day: 1,
+    spot: 0, timeIdx: 0, tideIdx: 0, weatherIdx: 0, casts: 0, day: 1,
     coins: 40, earned: 0, score: 0, catches: 0, heaviest: 0, rareCaught: 0,
     spotsCaught: new Set(), journal: {}, log: [], questsDone: new Set(),
     gear: { rod: 0, reel: 0, line: 0 }, lure: 0, luresOwned: new Set([0]),
@@ -33,6 +33,13 @@ export function createState(seed) {
 export function spotOf(s) { return SPOTS[s.spot]; }
 export function timeOf(s) { return TIMES[s.timeIdx]; }
 export function weatherOf(s) { return WEATHERS[s.weatherIdx]; }
+export function tideOf(s) { return TIDES[s.tideIdx % TIDES.length]; }
+export function nextTideOf(s) { return TIDES[(s.tideIdx + 1) % TIDES.length]; }
+// The spot this tide phase favours, and what fishing there pays: bites come
+// faster (feedingFish) and the sale is worth +15% (makeCatch).
+export function tideFavouredSpot(s) { return SPOTS.findIndex((sp) => sp.id === tideOf(s).favours); }
+export function tideFavours(s, spotIdx = s.spot) { return tideFavouredSpot(s) === spotIdx; }
+export function tideMultiplier(s, spotIdx = s.spot) { return tideFavours(s, spotIdx) ? 1.15 : 1; }
 export function lureOf(s) { return LURES[s.lure]; }
 
 // The safe tension band widens with better line; the rod softens spikes.
@@ -83,22 +90,31 @@ export function valueOnLine(s, h) {
   if (!h) return 0;
   const midKg = (h.sp.kg[0] + h.sp.kg[1]) / 2;
   const strikeMult = h.strike ? h.strike.mult : 1;
-  return Math.round(midKg * h.sp.value * strikeMult * masteryOf(s).mult);
+  return Math.round(midKg * h.sp.value * strikeMult * masteryOf(s).mult * tideMultiplier(s));
 }
 
 // Which species are feeding here, now, at this lure depth — and how keenly.
 export function feedingFish(s, depth) {
-  const spot = spotOf(s).id, time = timeOf(s).id, weather = weatherOf(s);
+  const spot = spotOf(s).id, time = timeOf(s).id, weather = weatherOf(s), tide = tideOf(s);
+  const favoured = tideFavours(s);
   const out = [];
   for (const sp of SPECIES) {
     if (!sp.spots.includes(spot)) continue;
     const awake = sp.times.includes(time) || (weather.id === "mist" && sp.times.includes("mist"));
     if (!awake) continue;
-    const depthFit = 1 - Math.min(1, Math.abs(sp.depth - depth) * 1.7);
+    // The tide moves the feeding depth: low water pushes fish down into
+    // what depth remains, high water lets them rise and spread.
+    const feedDepth = clamp(sp.depth + tide.depthShift, 0.04, 1);
+    const depthFit = 1 - Math.min(1, Math.abs(feedDepth - depth) * 1.7);
     if (depthFit < 0.18) continue;
     const rarityWeight = [10, 5.5, 2.6, 1.1, 0.32][RARITY_ORDER[sp.rarity]];
     const mistBonus = weather.id === "mist" && RARITY_ORDER[sp.rarity] >= 3 ? 2.4 : 1;
-    out.push({ sp, weight: rarityWeight * depthFit * lureOf(s).attract * weather.bite * mistBonus });
+    // Tide bite rate everywhere, a further push at the favoured spot, and
+    // the tide's rare rate on Rare-or-better fish (high water is when the
+    // big shoulders move).
+    const tideWeight = tide.bite * (favoured ? 1.35 : 1)
+      * (RARITY_ORDER[sp.rarity] >= 2 ? tide.rare : 1);
+    out.push({ sp, weight: rarityWeight * depthFit * lureOf(s).attract * weather.bite * mistBonus * tideWeight });
   }
   return out;
 }
@@ -121,8 +137,9 @@ export function makeCatch(s, sp, fightQuality, strike = null) {
   const clean = fightQuality > 0.85 ? 1.5 : fightQuality > 0.6 ? 1.2 : 1;
   const strikeMult = strike ? strike.mult : 1;
   const mastery = masteryOf(s);
+  const tide = tideOf(s), tideMult = tideMultiplier(s);
   const base = Math.round(kg * sp.value);
-  const coins = Math.max(2, Math.round(kg * sp.value * clean * strikeMult * mastery.mult));
+  const coins = Math.max(2, Math.round(kg * sp.value * clean * strikeMult * mastery.mult * tideMult));
   const isRecord = !s.journal[sp.id] || kg > s.journal[sp.id].best;
   // Valuation breakdown, shown line by line on the catch card: the player
   // sees exactly what the clean fight, the strike and spot mastery added.
@@ -131,9 +148,11 @@ export function makeCatch(s, sp, fightQuality, strike = null) {
     clean > 1 ? [`Clean fight ×${clean}`, Math.round(base * (clean - 1))] : null,
     strikeMult > 1 ? [`${strike.grade} strike${strike.streak > 1 ? `, streak ${strike.streak}` : ""} ×${strikeMult.toFixed(2)}`, Math.round(base * clean * (strikeMult - 1))] : null,
     mastery.mult > 1 ? [`${spotOf(s).name} mastery ${"★".repeat(mastery.stars)} ×${mastery.mult.toFixed(2)}`, Math.round(base * clean * strikeMult * (mastery.mult - 1))] : null,
+    tideMult > 1 ? [`${tide.icon} ${tide.name} tide favours ${spotOf(s).name} ×1.15`, Math.round(base * clean * strikeMult * mastery.mult * 0.15)] : null,
   ].filter(Boolean);
   return {
     sp, kg, coins, clean, isRecord, spot: spotOf(s).name, time: timeOf(s).name,
+    tide: tide.name, tideMult,
     strikeGrade: strike ? strike.grade : null, strikeMult, streak: strike ? strike.streak : 0,
     masteryStars: mastery.stars, breakdown,
   };
@@ -162,7 +181,9 @@ export function spawnAmbient(s) {
   for (let i = 0; i < 15; i++) {
     const sp = list[i % list.length];
     s.fish.push({
-      sp, x: s.rng.range(330, 1220), depth: clamp(sp.depth + s.rng.range(-0.12, 0.12), 0.06, 0.97),
+      // Cruising depth follows the tide's feeding shift, so the hint the
+      // ambient fish give (sink to where they hold) stays honest.
+      sp, x: s.rng.range(330, 1220), depth: clamp(sp.depth + tideOf(s).depthShift + s.rng.range(-0.12, 0.12), 0.06, 0.97),
       dir: s.rng.chance(0.5) ? 1 : -1, speed: s.rng.range(14, 34) * (1.2 - sp.strength * 0.3),
       size: 26 + Math.sqrt((sp.kg[0] + sp.kg[1]) / 2) * 13, wob: s.rng.range(0, 9), state: "cruise",
     });

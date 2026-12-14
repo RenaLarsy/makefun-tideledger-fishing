@@ -15,6 +15,24 @@ export const TIMES = [
   { id: "night", name: "Lantern Night", sky: ["#0b1026", "#1d2b52", "#35507a"], sun: 0.95, light: 0.55 },
 ];
 
+// The tide cycle: four phases turning with the clock, one step per cast.
+// Each phase favours one spot (faster bites there and +15% on the sale),
+// shifts the depth fish feed at, and moves the waterline you can see.
+// Low water traps fish in the dock pools and they hold deeper; the flood
+// fills the reed lanes; high water opens the Deep Channel and fish rise;
+// the ebb drains the reeds and concentrates what is leaving. Reading the
+// tide — and moving spots with it — is a decision every few casts.
+export const TIDES = [
+  { id: "low", name: "Low", icon: "🌊↓", favours: "dock", depthShift: 0.12, bite: 0.92, rare: 0.8, waterOffset: 14,
+    note: "Low water: dock pools hold the fish, deeper down." },
+  { id: "flood", name: "Flood", icon: "🌊↑", favours: "reeds", depthShift: -0.06, bite: 1.25, rare: 1.2, waterOffset: 2,
+    note: "Flooding tide: the reed lanes fill and fish push in." },
+  { id: "high", name: "High", icon: "🌊⬆", favours: "channel", depthShift: -0.14, bite: 1.15, rare: 1.45, waterOffset: -12,
+    note: "High water: the Deep Channel opens, big fish rise." },
+  { id: "ebb", name: "Ebb", icon: "🌊↘", favours: "reeds", depthShift: 0.06, bite: 1.1, rare: 1.1, waterOffset: 6,
+    note: "Ebbing tide: draining reeds concentrate the leavers." },
+];
+
 export const WEATHERS = [
   { id: "calm", name: "Glass calm", bite: 1, note: "Surface like a mirror; fish see everything." },
   { id: "breeze", name: "Soft breeze", bite: 1.15, note: "A ripple hides your line. Bites come easier." },

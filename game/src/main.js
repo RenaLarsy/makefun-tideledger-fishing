@@ -1,7 +1,7 @@
 // Tideledger — a day of fishing on Glasswater Bay.
 // Cast with timing, sink to the depth fish are feeding at, strike the bite,
 // then read the tension: hold to reel, release through surges, land the fish.
-import { W, H, WATER_Y, createState, spawnAmbient, rollSpecies, makeCatch, recordCatch, say, toast, tensionZone, reelSpeed, castReach, spotOf, timeOf, weatherOf, fightStyleOf, gradeStrike, strikeMultiplier, BITE_WINDOW } from "./state.js";
+import { W, H, WATER_Y, createState, spawnAmbient, rollSpecies, makeCatch, recordCatch, say, toast, tensionZone, reelSpeed, castReach, spotOf, timeOf, weatherOf, tideOf, nextTideOf, tideFavours, fightStyleOf, gradeStrike, strikeMultiplier, BITE_WINDOW } from "./state.js";
 import { SPECIES, LURES, UPGRADES, QUESTS, RARITY_ORDER, TOURNAMENT } from "./species.js";
 import { drawScene, depthY } from "./render.js";
 import { drawTopBar, drawPowerMeter, drawTensionMeter, drawBitePrompt, drawDepthGauge, drawTitle, drawHelp, drawCatchCard, drawLedger, drawShop } from "./hud.js";
@@ -68,8 +68,16 @@ function checkQuests() {
 function advanceClock() {
   s.timeIdx++;
   if (s.timeIdx >= 5) { s.timeIdx = 0; s.day++; toast(s, `🌅 Day ${s.day} on Glasswater Bay`); }
+  // The tide turns with the clock: Low → Flood → High → Ebb, one phase per
+  // cast, each favouring a different spot. Announce the turn when the
+  // angler is free to act on it (not over the catch card).
+  s.tideIdx = (s.tideIdx + 1) % 4;
   if (s.rng.chance(0.42)) s.weatherIdx = s.rng.int(0, 3);
   spawnAmbient(s);
+  if (s.phase === "aim") {
+    const tide = tideOf(s);
+    say(s, `${tide.icon} Tide turns: ${tide.note} Next: ${nextTideOf(s).name}.`, 4.2);
+  }
 }
 
 function startCast() {
@@ -94,7 +102,8 @@ function landLure() {
   s.phase = "wait"; s.sinkT = 0;
   s.lureDepth = 0.12;
   const base = s.castQuality === "gold" ? 0.72 : s.castQuality === "overshot" ? 1.7 : s.castQuality === "short" ? 1.35 : 1;
-  s.waitT = s.rng.range(2.2, 5.2) * base / weatherOf(s).bite;
+  // Tide bite rate, and a further push at the spot the tide favours.
+  s.waitT = s.rng.range(2.2, 5.2) * base / (weatherOf(s).bite * tideOf(s).bite * (tideFavours(s) ? 1.35 : 1));
   s.nibbleT = s.rng.range(0.9, 1.8);
   say(s, s.castQuality === "gold" ? "Perfect cast! Now sink the lure to where fish are feeding (W/S)."
     : s.castQuality === "overshot" ? "Overshot into the snags — bites will be slow. Sink with W/S."
@@ -345,7 +354,9 @@ function buySelected() {
 function setSpot(i) {
   if (!["aim", "title", "caught"].includes(s.phase) || s.spot === i) return;
   s.spot = i; spawnAmbient(s); s.lurePos = null;
-  say(s, `${spotOf(s).name} — ${spotOf(s).blurb}`, 4);
+  say(s, tideFavours(s)
+    ? `${spotOf(s).name} — ${tideOf(s).icon} ${tideOf(s).name} tide favours this spot: faster bites, +15% sale.`
+    : `${spotOf(s).name} — ${spotOf(s).blurb}`, 4);
   statusEl.textContent = `Moved to ${spotOf(s).name}.`;
 }
 
@@ -411,7 +422,7 @@ function draw() {
     ctx.fillStyle = "rgba(10,26,40,0.72)";
     ctx.beginPath(); ctx.roundRect(W / 2 - 330, H - 66, 660, 44, 13); ctx.fill();
     ctx.fillStyle = "#ffe9b0";
-    ctx.fillText(`Hold SPACE / mouse to cast at ${spotOf(s).name} · ${timeOf(s).name}, ${weatherOf(s).name.toLowerCase()}`, W / 2, H - 43);
+    ctx.fillText(`Hold SPACE / mouse to cast at ${spotOf(s).name} · ${tideOf(s).name} tide${tideFavours(s) ? " favours here 🌊" : ""} · ${timeOf(s).name}`, W / 2, H - 43);
   }
   if (s.phase === "title") drawTitle(ctx, s);
   if (s.phase === "help") drawHelp(ctx, s);

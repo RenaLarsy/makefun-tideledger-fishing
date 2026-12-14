@@ -1,6 +1,6 @@
 // Interface: top bar, spot tabs, power and tension meters, catch card,
 // the day ledger (log + species journal) and the tackle shop.
-import { W, H, spotOf, timeOf, weatherOf, lureOf, tensionZone, fightStyleOf, strikeMultiplier, tournamentOf, masteryOf, valueOnLine, BITE_WINDOW, PERFECT_WINDOW, GOOD_WINDOW } from "./state.js";
+import { W, H, spotOf, timeOf, weatherOf, lureOf, tideOf, nextTideOf, tideFavours, tideFavouredSpot, tensionZone, fightStyleOf, strikeMultiplier, tournamentOf, masteryOf, valueOnLine, BITE_WINDOW, PERFECT_WINDOW, GOOD_WINDOW } from "./state.js";
 import { SPOTS, SPECIES, LURES, UPGRADES, QUESTS, RARITY_COLOR, RARITY_ORDER } from "./species.js";
 import { drawFish } from "./fish-art.js";
 import { clamp } from "./random.js";
@@ -19,7 +19,7 @@ function text(ctx, str, x, y, size = 17, color = "#f4ecd8", align = "left", weig
 export function drawTopBar(ctx, s) {
   panel(ctx, 14, 12, W - 28, 54, 14);
   text(ctx, "TIDELEDGER", 34, 39, 24, "#ffd166", "left", 800);
-  text(ctx, `Day ${s.day} · ${timeOf(s).name} · ${weatherOf(s).name}`, 226, 39, 18, "#cfe6f2");
+  text(ctx, `Day ${s.day} · ${timeOf(s).name} · ${tideOf(s).icon} ${tideOf(s).name} tide · ${weatherOf(s).name}`, 226, 39, 16.5, "#cfe6f2");
   text(ctx, `🪙 ${s.coins}`, 700, 39, 21, "#ffd166", "center", 800);
   text(ctx, `🐟 Caught ${s.catches}`, 838, 39, 19, "#f4ecd8", "center");
   text(ctx, `★ Score ${s.score}`, 1002, 39, 19, "#f4ecd8", "center");
@@ -30,28 +30,44 @@ export function drawTopBar(ctx, s) {
     ctx.beginPath(); ctx.roundRect(x, 76, 220, 44, 12);
     ctx.fillStyle = active ? "rgba(255,209,102,0.94)" : "rgba(10,26,40,0.72)"; ctx.fill();
     const stars = masteryOf(s, i).stars;
-    text(ctx, `${i + 1}  ${sp.name}${stars ? `  ${"★".repeat(stars)}` : ""}`, x + 110, 98, 18, active ? "#243447" : "#e8f2f8", "center", 800);
+    const favoured = tideFavouredSpot(s) === i;
+    text(ctx, `${i + 1}  ${sp.name}${stars ? `  ${"★".repeat(stars)}` : ""}`, x + (favoured ? 96 : 110), 98, favoured ? 16.5 : 18, active ? "#243447" : "#e8f2f8", "center", 800);
+    if (favoured) {
+      // Tide marker on the favoured spot's tab: a wave badge, so where the
+      // tide wants you is readable before any text is parsed.
+      ctx.beginPath(); ctx.arc(x + 200, 98, 15, 0, 7);
+      ctx.fillStyle = "#1d6f8e"; ctx.fill();
+      ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.stroke();
+      text(ctx, "🌊", x + 200, 99, 15, "#fff", "center", 800);
+    }
   });
+  // Second row, four chips: strike streak, tide, tournament, lure.
   // strike-streak chip: what the next landed fish will sell for
-  panel(ctx, 14, 126, 330, 36, 12);
+  panel(ctx, 14, 126, 272, 38, 12);
   const nextMult = strikeMultiplier(s.strikeStreak + 1, "Good");
   text(ctx, s.strikeStreak > 0
-    ? `🔥 Strike streak ${s.strikeStreak} · next sale ×${nextMult.toFixed(2)}`
-    : "🎯 Strike fast on the dive to start a streak", 179, 144, 16, s.strikeStreak > 0 ? "#ffb37c" : "#cfe6f2", "center", 800);
+    ? `🔥 Streak ${s.strikeStreak} · next sale ×${nextMult.toFixed(2)}`
+    : "🎯 Strike fast to start a streak", 150, 145, 15.5, s.strikeStreak > 0 ? "#ffb37c" : "#cfe6f2", "center", 800);
+  // Tide chip: phase, the spot it favours (+15%), and what turns next.
+  const tide = tideOf(s), nextTide = nextTideOf(s);
+  const tideSpotShort = ["Dock", "Reeds", "Channel"][tideFavouredSpot(s)];
+  panel(ctx, 294, 126, 300, 38, 12);
+  text(ctx, `🌊 ${tide.name} tide → ${tideSpotShort} +15% · next ${nextTide.name}`,
+    444, 145, 14.5, tideFavours(s) ? "#ffd166" : "#cfe6f2", "center", 800);
   // Lantern Tournament bar: the day's arc, always visible — earned coins
   // fill it toward the next medal and its bonus purse.
   const tour = tournamentOf(s);
-  panel(ctx, 356, 126, 488, 36, 12);
+  panel(ctx, 602, 126, 340, 38, 12);
   if (tour.tier) {
-    text(ctx, `🏆 ${tour.tier.medal}  🪙${s.earned}/${tour.tier.goal}  (+${tour.tier.bonus})`, 600, 139, 15.5, "#ffe9b0", "center", 800);
-    ctx.beginPath(); ctx.roundRect(376, 150, 448, 7, 4); ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill();
-    ctx.beginPath(); ctx.roundRect(376, 150, 448 * tour.frac, 7, 4); ctx.fillStyle = "#ffd166"; ctx.fill();
+    text(ctx, `🏆 ${tour.tier.medal}  🪙${s.earned}/${tour.tier.goal}  (+${tour.tier.bonus})`, 772, 140, 15.5, "#ffe9b0", "center", 800);
+    ctx.beginPath(); ctx.roundRect(622, 152, 300, 7, 4); ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill();
+    ctx.beginPath(); ctx.roundRect(622, 152, 300 * tour.frac, 7, 4); ctx.fillStyle = "#ffd166"; ctx.fill();
   } else {
-    text(ctx, `🏆 LANTERN CHAMPION — 🪙${s.earned} earned today`, 600, 144, 16, "#ffd166", "center", 900);
+    text(ctx, `🏆 LANTERN CHAMPION — 🪙${s.earned}`, 772, 145, 16, "#ffd166", "center", 900);
   }
   // lure chip + next quest
-  panel(ctx, W - 424, 128, 410, 40, 12);
-  text(ctx, `Lure: ${lureOf(s).name}  (Q to swap)`, W - 219, 148, 16, "#ffe9b0", "center");
+  panel(ctx, 950, 126, 316, 38, 12);
+  text(ctx, `Lure: ${lureOf(s).name}  (Q)`, 1108, 145, 15.5, "#ffe9b0", "center");
   const q = QUESTS.find((qq) => !s.questsDone.has(qq.id));
   if (q) {
     panel(ctx, W - 424, 76, 410, 44, 12);
@@ -124,11 +140,13 @@ export function drawTensionMeter(ctx, s) {
 export function drawDepthGauge(ctx, s) {
   const x = W - 86, y0 = 210, y1 = 560;
   panel(ctx, x - 34, y0 - 44, 96, y1 - y0 + 98, 14);
-  text(ctx, "DEPTH", x + 14, y0 - 24, 14, "#ffe9b0", "center", 800);
+  text(ctx, `${tideOf(s).icon} DEPTH`, x + 14, y0 - 24, 13, "#ffe9b0", "center", 800);
   ctx.beginPath(); ctx.roundRect(x, y0, 16, y1 - y0, 8);
   ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill();
-  const [dLo, dHi] = SPOTS[s.spot].depth;
-  ctx.beginPath(); ctx.roundRect(x, y0 + dLo * (y1 - y0), 16, (dHi - dLo) * (y1 - y0), 8);
+  // The green feeding band rides the tide's depth shift with the fish.
+  const shift = tideOf(s).depthShift;
+  const dLo = clamp(SPOTS[s.spot].depth[0] + shift, 0, 1), dHi = clamp(SPOTS[s.spot].depth[1] + shift, 0, 1);
+  ctx.beginPath(); ctx.roundRect(x, y0 + dLo * (y1 - y0), 16, Math.max(8, (dHi - dLo) * (y1 - y0)), 8);
   ctx.fillStyle = "rgba(110,220,140,0.55)"; ctx.fill();
   const ly = y0 + s.lureDepth * (y1 - y0);
   ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(x + 8, ly, 9, 0, 7); ctx.fill();
@@ -178,8 +196,10 @@ export function drawTitle(ctx, s) {
     "      read the tell above the fish before the surge lands.",
     "🌅  Spots, time of day and weather change who is hungry. Sell the",
     "      day in the ledger (J), upgrade gear in the shop (B).",
+    "🌊  The tide turns every cast — Low, Flood, High, Ebb — favouring a",
+    "      spot (+15%), shifting feeding depth and moving the waterline.",
   ];
-  lines.forEach((l, i) => text(ctx, l, W / 2 - 330, 248 + i * 31, 19, "#f4ecd8"));
+  lines.forEach((l, i) => text(ctx, l, W / 2 - 330, 240 + i * 29, 19, "#f4ecd8"));
   const pulse = 0.75 + Math.sin(s.t * 4) * 0.25;
   ctx.globalAlpha = pulse;
   text(ctx, "Press SPACE or click to start fishing", W / 2, 548, 25, "#ffd166", "center", 900);
@@ -200,13 +220,14 @@ export function drawHelp(ctx, s) {
     ["Surges", "Every surge is telegraphed ¾s ahead — read the tell, ease off, or the line snaps. Slack shakes it free."],
     ["Spots", "1 Lantern Dock (shallows) · 2 Reed Maze (mid) · 3 Deep Channel (heavy fish, deep lure)."],
     ["Day", "Each cast moves time on: dawn → morning → noon → dusk → lantern night. Weather rolls in too."],
+    ["Tide", "Low → Flood → High → Ebb, one phase per cast. Each favours a spot (🌊 tab, faster bites, +15% sale), shifts feeding depth, and moves the waterline — move with it."],
     ["Tournament", "Every coin earned fills the Lantern Tournament bar: Bronze 250, Silver 600, Gold 1200 — each pays a purse."],
     ["Mastery", "Landing fish at a spot earns mastery stars there (+5/12/22% sale). Epic/Legendary hookups are encounters."],
     ["Ledger/Shop", "J: catch log + species journal. B: rods, reels, line, lures. Q swaps lure. P pause, M mute."],
   ];
   rows.forEach(([k, v], i) => {
-    text(ctx, k, W / 2 - 390, 172 + i * 37, 18.5, "#ffd166", "left", 800);
-    text(ctx, v, W / 2 - 252, 172 + i * 37, 16.5, "#f4ecd8");
+    text(ctx, k, W / 2 - 390, 168 + i * 34, 18.5, "#ffd166", "left", 800);
+    text(ctx, v, W / 2 - 252, 168 + i * 34, 15.5, "#f4ecd8");
   });
   text(ctx, "Press H or SPACE to return to the water", W / 2, 612, 19, "#9fc3d8", "center");
 }
@@ -214,7 +235,7 @@ export function drawHelp(ctx, s) {
 export function drawCatchCard(ctx, s) {
   const c = s.lastCatch; if (!c) return;
   ctx.fillStyle = "rgba(6,18,32,0.38)"; ctx.fillRect(0, 0, W, H);
-  panel(ctx, W / 2 - 360, 104, 720, 512, 24);
+  panel(ctx, W / 2 - 360, 96, 720, 536, 24);
   text(ctx, c.isRecord ? "✦ NEW RECORD ✦" : "CAUGHT!", W / 2, 168, 30, "#ffd166", "center", 900);
   // water window with the fish, big
   ctx.save();
@@ -226,15 +247,16 @@ export function drawCatchCard(ctx, s) {
   drawFish(ctx, c.sp, W / 2, 292 + Math.sin(s.t * 3) * 6, 340, 1, s.t, { openMouth: true, glow: RARITY_COLOR[c.sp.rarity] });
   ctx.restore();
   text(ctx, c.sp.name, W / 2, 424, 36, RARITY_COLOR[c.sp.rarity], "center", 900);
-  text(ctx, `${c.sp.rarity} · ${c.kg.toFixed(2)} kg · ${c.spot} at ${c.time.toLowerCase()}`, W / 2, 462, 20, "#cfe6f2", "center");
-  // Valuation breakdown: every multiplier that built the price, priced.
+  text(ctx, `${c.sp.rarity} · ${c.kg.toFixed(2)} kg · ${c.spot} at ${c.time.toLowerCase()}${c.tide ? ` · 🌊 ${c.tide} tide` : ""}`, W / 2, 458, 20, "#cfe6f2", "center");
+  // Valuation breakdown: every multiplier that built the price, priced —
+  // clean fight, strike streak, mastery and the tide's +15% included.
   const rows = c.breakdown && c.breakdown.length ? c.breakdown : [[`${c.kg.toFixed(2)} kg`, c.coins]];
   rows.forEach(([label, amt], i) => {
-    const y = 490 + i * 24;
+    const y = 484 + i * 23;
     text(ctx, label, W / 2 - 250, y, 16, "#cfe6f2", "left", 600);
     text(ctx, `${i === 0 ? "" : "+"}🪙 ${amt}`, W / 2 + 250, y, 16, "#ffd166", "right", 800);
   });
-  const totalY = 490 + rows.length * 24 + 6;
+  const totalY = 484 + rows.length * 23 + 8;
   text(ctx, `Sold for 🪙 ${c.coins}   ·   Day: ${s.catches} fish, 🪙 ${s.earned} earned`, W / 2, totalY, 19, "#ffe9b0", "center", 800);
   text(ctx, "SPACE / click to cast again · J ledger · B shop", W / 2, totalY + 30, 16, "#9fc3d8", "center");
 }
@@ -243,22 +265,23 @@ export function drawLedger(ctx, s) {
   ctx.fillStyle = "rgba(6,18,32,0.6)"; ctx.fillRect(0, 0, W, H);
   panel(ctx, 90, 84, W - 180, H - 150, 22);
   text(ctx, `📒 Day ${s.day} Ledger — what the day was worth`, W / 2, 128, 30, "#ffd166", "center", 900);
-  text(ctx, `${s.catches} fish landed · 🪙 ${s.earned} earned · heaviest ${s.heaviest.toFixed(2)} kg · best strike streak 🔥 ${s.bestStreak} · score ★ ${s.score}`, W / 2, 164, 19, "#cfe6f2", "center");
+  text(ctx, `${s.catches} fish landed · 🪙 ${s.earned} earned · heaviest ${s.heaviest.toFixed(2)} kg · best strike streak 🔥 ${s.bestStreak} · score ★ ${s.score}`, W / 2, 160, 19, "#cfe6f2", "center");
+  text(ctx, `${tideOf(s).icon} ${tideOf(s).name} tide now — favours ${SPOTS[tideFavouredSpot(s)].name} (+15% sale, faster bites) · next ${nextTideOf(s).name} tide`, W / 2, 186, 16.5, "#ffd166", "center", 700);
   // left: catch log
-  text(ctx, "Catch log", 150, 206, 21, "#ffe9b0", "left", 800);
-  if (!s.log.length) text(ctx, "Nothing yet — the bay is waiting.", 150, 242, 17, "#9fc3d8");
+  text(ctx, "Catch log", 150, 216, 21, "#ffe9b0", "left", 800);
+  if (!s.log.length) text(ctx, "Nothing yet — the bay is waiting.", 150, 252, 17, "#9fc3d8");
   s.log.slice(0, 9).forEach((c, i) => {
-    const y = 240 + i * 40;
+    const y = 250 + i * 40;
     drawFish(ctx, c.sp, 196, y, 74, 1, s.t + i, {});
     text(ctx, `${c.sp.name}`, 248, y - 8, 17.5, RARITY_COLOR[c.sp.rarity], "left", 700);
-    text(ctx, `${c.kg.toFixed(2)} kg · ${c.spot} · ${c.time}${c.strikeGrade ? ` · ${c.strikeGrade} strike ×${c.strikeMult.toFixed(2)}` : ""}`, 248, y + 13, 14.5, "#9fc3d8");
+    text(ctx, `${c.kg.toFixed(2)} kg · ${c.spot} · ${c.time}${c.tide ? ` · 🌊 ${c.tide}` : ""}${c.strikeGrade ? ` · ${c.strikeGrade} ×${c.strikeMult.toFixed(2)}` : ""}`, 248, y + 13, 14.5, "#9fc3d8");
     text(ctx, `🪙 ${c.coins}`, 640, y, 18, "#ffd166", "right", 800);
   });
   // right: species journal
-  text(ctx, `Species journal  ${Object.keys(s.journal).length}/${SPECIES.length}`, 700, 206, 21, "#ffe9b0", "left", 800);
+  text(ctx, `Species journal  ${Object.keys(s.journal).length}/${SPECIES.length}`, 700, 216, 21, "#ffe9b0", "left", 800);
   SPECIES.forEach((sp, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const x = 700 + col * 262, y = 244 + row * 62, j = s.journal[sp.id];
+    const x = 700 + col * 262, y = 252 + row * 60, j = s.journal[sp.id];
     ctx.beginPath(); ctx.roundRect(x, y - 26, 248, 54, 10);
     ctx.fillStyle = j ? "rgba(255,209,102,0.13)" : "rgba(255,255,255,0.05)"; ctx.fill();
     if (j) drawFish(ctx, sp, x + 44, y, 66, 1, s.t + i * 2, {});
